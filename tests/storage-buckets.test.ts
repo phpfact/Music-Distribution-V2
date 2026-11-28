@@ -74,7 +74,7 @@ import {
 import {
   cleanupScratchStorage,
   dropScratchManualBucket,
-  rootStorageCredentials,
+  withScratchBucketCredentials,
 } from "./support/storage";
 import {
   insertProvisioningTenant,
@@ -305,9 +305,9 @@ describe("manual bucket eligibility, claiming, concurrency, and rollback", () =>
     const foreignBucket  = await createScratchBucket("foreign");
 
     await setRemoteBucketTags(foreignBucket, { [OWNER_TAG_KEY]: "tenant:someone-else" });
-    const root = rootStorageCredentials();
-    if (!root) throw new Error("MINIO_ROOT_* required in test env to seed manual bucket");
-    await putRemoteObject(nonEmptyBucket, "preexisting/catalog.json", Buffer.from("{}"), "application/json", root);
+    await withScratchBucketCredentials(nonEmptyBucket, (creds) =>
+      putRemoteObject(nonEmptyBucket, "preexisting/catalog.json", Buffer.from("{}"), "application/json", creds),
+    );
 
     const searchEmpty = await listAvailableBuckets({ search: emptyBucket });
     expect(searchEmpty).toMatchObject({
@@ -333,9 +333,9 @@ describe("manual bucket eligibility, claiming, concurrency, and rollback", () =>
 
   it("assigns a non-empty manual bucket without destroying existing objects and removes it from availability", SLOW, async () => {
     const bucketName = await createScratchBucket("claim");
-    const root       = rootStorageCredentials();
-    if (!root) throw new Error("MINIO_ROOT_* required");
-    await putRemoteObject(bucketName, "seed/asset.txt", Buffer.from("legacy-data"), "text/plain", root);
+    await withScratchBucketCredentials(bucketName, (creds) =>
+      putRemoteObject(bucketName, "seed/asset.txt", Buffer.from("legacy-data"), "text/plain", creds),
+    );
 
     const created = await createTenant(
       manualInput("manualclaim", { storageMode: "manual", bucketName }),
@@ -348,7 +348,9 @@ describe("manual bucket eligibility, claiming, concurrency, and rollback", () =>
     const tags = await getRemoteBucketTags(bucketName);
     expect(tags[OWNER_TAG_KEY]).toBe(ownerTagForTenant(created.tenantId));
 
-    const existing = await getRemoteObject(bucketName, "seed/asset.txt", root);
+    const existing = await withScratchBucketCredentials(bucketName, (creds) =>
+      getRemoteObject(bucketName, "seed/asset.txt", creds),
+    );
     expect(Buffer.from(existing?.bytes ?? []).toString("utf8")).toBe("legacy-data");
 
     const available = await listAvailableBuckets({ search: bucketName });
@@ -404,9 +406,9 @@ describe("manual bucket eligibility, claiming, concurrency, and rollback", () =>
 
   it("keeps the manual bucket and its objects intact and strips md-owner if DB transaction fails", SLOW, async () => {
     const bucketName = await createScratchBucket("manrb");
-    const root       = rootStorageCredentials();
-    if (!root) throw new Error("MINIO_ROOT_* required");
-    await putRemoteObject(bucketName, "keep/file.txt", Buffer.from("keep-me"), "text/plain", root);
+    await withScratchBucketCredentials(bucketName, (creds) =>
+      putRemoteObject(bucketName, "keep/file.txt", Buffer.from("keep-me"), "text/plain", creds),
+    );
 
     const controlDb = getControlDb();
     vi.spyOn(controlDb, "$transaction").mockRejectedValueOnce(new Error("simulated db failure"));
@@ -418,9 +420,10 @@ describe("manual bucket eligibility, claiming, concurrency, and rollback", () =>
     expect(result).toMatchObject({ ok: false, reason: "unavailable" });
 
     // Bucket, object and clean untagged eligibility must still exist.
-    expect(
-      Buffer.from((await getRemoteObject(bucketName, "keep/file.txt", root))?.bytes ?? []).toString("utf8"),
-    ).toBe("keep-me");
+    const kept = await withScratchBucketCredentials(bucketName, (creds) =>
+      getRemoteObject(bucketName, "keep/file.txt", creds),
+    );
+    expect(Buffer.from(kept?.bytes ?? []).toString("utf8")).toBe("keep-me");
     expect(await getRemoteBucketTags(bucketName)).toStrictEqual({});
     expect(await listAvailableBuckets({ search: bucketName })).toMatchObject({
       ok: true,

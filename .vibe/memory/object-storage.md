@@ -214,6 +214,23 @@
 - Root credential rotation for an existing deployment: follow AIStor's
   documented procedure; not yet verified for this version.
 
+## Verification (2026-11-28, development, macOS arm64)
+
+- `make aistor-config-check`, `make aistor-install`, and `make aistor-validate`
+  pass including `md-provisioner` isolation and smoke tests.
+- Control-plane migration `20261128160000_tenant_storage_buckets` applied to dev
+  DB; existing tenants remain active with optional bucket assignment in details.
+- Targeted verification inside `mdnext-app-1`: 16 test files passed (`386` tests
+  passed, `1` pre-existing skipped in `provisioning.test.ts`), covering
+  `storage-buckets.test.ts` (Automatic creation/cleanup, Manual empty & non-empty
+  eligibility, race locking, cross-tenant `403` isolation, suspend/reactivate IAM
+  sync, retroactive assignment), `tenant-service.test.ts`, `create-tenant-form.test.ts`,
+  `rbac-enforcement.test.ts`, `rbac-enforcement-http.test.ts`, `rbac-modules*.test.ts`,
+  and `next build` (39 routes compiled). TypeScript and ESLint (zero warnings across
+  all modified/added `.ts`/`.tsx` files) passed. Note pre-existing failures remain
+  on untouched `login.test.ts`, `migration.test.ts`, `platform-http.test.ts`, and
+  `rbac-platform-pages-http.test.ts` from earlier `main` commits.
+
 ## Verification (2026-10-17, development, macOS arm64)
 
 - `make aistor-install` from scratch and repeated: all 22 checks ok.
@@ -240,10 +257,13 @@
 
 ## Pending Improvements
 
-- Phase 2 items above; off-host backup copy; metrics/alerting.
+- Migrating local `STORAGE_ROOT` profile images to AIStor; automated DB backups
+  to AIStor; off-host backup copy; quota/metrics alerting.
 
 ## Change History
 
+- 2026-11-28: Phase 2 tenant storage bucket management, manual selection UI,
+  `md-provisioner` IAM isolation, and retroactive tenant bucket assignment.
 - 2026-10-17: Requirements added to PRD/TRD v1.1 (commit cf043c9).
 - 2026-10-17: Phase 1 Docker setup (service, admin job, buckets, identities,
   Makefile targets, README).
