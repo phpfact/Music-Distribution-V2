@@ -45,6 +45,7 @@ import { AssignStorageBucket } from "./_components/assign-storage-bucket";
 import { AutoRefresh } from "./_components/auto-refresh";
 import { DatabasePassword } from "./_components/database-password";
 import { DomainCheck } from "./_components/domain-check";
+import { HealthCheckControl } from "./_components/health-check";
 import { ResetMasterPassword } from "./_components/reset-master-password";
 
 type PageProps = {
@@ -757,6 +758,11 @@ function DatabaseCard({ tenant, canManageCredentials }: { tenant: TenantDetails;
           </span>
         </DetailRow>
       </DetailList>
+      <HealthCheckControl
+        tenantId={tenant.id}
+        target="database"
+        disabled={tenant.status === "provisioning"}
+      />
       <Note>
         Database name, user and port can&apos;t be changed after creation.
       </Note>
@@ -965,21 +971,28 @@ function StorageCard({
       }
     >
       {storage === null ? (
-        <EmptyState
-          size="sm"
-          icon="hard-drive"
-          title="No storage bucket assigned"
-          description="This tenant does not have a dedicated MinIO storage bucket yet."
-          action={
-            canAssign ? (
-              <AssignStorageBucket
-                tenantId={tenant.id}
-                tenantName={tenant.name}
-                variant="default"
-              />
-            ) : undefined
-          }
-        />
+        <>
+          <EmptyState
+            size="sm"
+            icon="hard-drive"
+            title="No storage bucket assigned"
+            description="This tenant does not have a dedicated MinIO storage bucket yet."
+            action={
+              canAssign ? (
+                <AssignStorageBucket
+                  tenantId={tenant.id}
+                  tenantName={tenant.name}
+                  variant="default"
+                />
+              ) : undefined
+            }
+          />
+          <HealthCheckControl
+            tenantId={tenant.id}
+            target="storage"
+            disabled={tenant.status === "provisioning"}
+          />
+        </>
       ) : (
         <>
           <DetailList>
@@ -1018,6 +1031,12 @@ function StorageCard({
               )}
             </DetailRow>
           </DetailList>
+
+          <HealthCheckControl
+            tenantId={tenant.id}
+            target="storage"
+            disabled={tenant.status === "provisioning"}
+          />
 
           {storage.lastError ? (
             <Notice variant="error">{storage.lastError}</Notice>

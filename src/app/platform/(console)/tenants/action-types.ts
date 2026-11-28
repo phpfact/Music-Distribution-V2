@@ -18,8 +18,10 @@ import type { TenantStatus } from "./labels";
 import type {
   CredentialResult,
   DomainCheckResult,
+  HealthStatus,
   MasterPasswordResetInput,
   MasterPasswordResetResult,
+  TenantHealthCheckResult,
   UpdateTenantField,
   UpdateTenantFieldErrors,
 } from "@/lib/tenants/service";
@@ -29,6 +31,7 @@ export type {
   CreateTenantField,
   CreateTenantFieldErrors,
   DatabaseCheck,
+  HealthStatus,
   PreviewValues,
 };
 
@@ -123,6 +126,9 @@ export type DatabasePasswordActionResult = CredentialResult | ForbiddenFailure;
 
 /** "Check DNS" for the custom domain and the subdomain re-check (or a privilege refusal). */
 export type DomainCheckActionResult = DomainCheckResult | ForbiddenFailure;
+
+/** Live Database or MinIO AIStor connection health check (or a privilege refusal). */
+export type TenantHealthCheckActionResult = TenantHealthCheckResult | ForbiddenFailure;
 
 // ---------------------------------------------------------------------------
 // Count details (actions.ts: loadTenantCountRecordsAction)
