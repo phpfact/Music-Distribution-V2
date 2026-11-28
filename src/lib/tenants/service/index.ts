@@ -41,6 +41,12 @@ export {
   verifyCustomDomain,
 } from "./domains";
 export {
+  checkTenantDatabaseHealth,
+  checkTenantStorageHealth,
+  type HealthStatus,
+  type TenantHealthCheckResult,
+} from "./health";
+export {
   type LifecycleResult,
   reactivateTenant,
   retryProvisioning,

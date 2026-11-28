@@ -17,11 +17,14 @@ import { authorizePlatformAction } from "@/lib/authz/platform";
 import { clientIpFromForwardedFor } from "@/lib/platform-auth/rate-limit";
 import { MAX_PROFILE_IMAGE_BYTES } from "@/lib/storage/image";
 import {
+  checkTenantDatabaseHealth,
+  checkTenantStorageHealth,
   type ProfileImageChange,
   recheckSubdomain,
   resetMasterPassword,
   rotateDatabasePassword,
   type TenantActor,
+  type TenantHealthCheckResult,
   updateExistingDatabasePassword,
   updateTenantProfile,
   verifyCustomDomain,
@@ -32,6 +35,7 @@ import type {
   ForbiddenFailure,
   ResetMasterPasswordActionResult,
   ResetMasterPasswordInput,
+  TenantHealthCheckActionResult,
   UpdateTenantActionState,
 } from "./action-types";
 
@@ -299,4 +303,52 @@ export async function recheckSubdomainAction(tenantId: string): Promise<DomainCh
   const result = await recheckSubdomain(id, actor);
   if (result.ok || result.reason === "dns") revalidateTenant(id);
   return result;
+}
+
+/**
+ * Description: Execute a tenant health probe once platform.tenants.view is authorized.
+ * Input: Untrusted tenant id and the probe function.
+ * Output: TenantHealthCheckActionResult (healthy/unhealthy or safe refusal).
+ * Use case: Shared guard for checkTenantDatabaseHealthAction and checkTenantStorageHealthAction.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-28
+ * Last modified: 2026-11-28
+ */
+async function runHealthCheckAction(
+  tenantId: unknown,
+  check: (id: string) => Promise<TenantHealthCheckResult>,
+): Promise<TenantHealthCheckActionResult> {
+  const authorization = await authorizeActor("platform.tenants.view");
+  if (!authorization.ok) return forbidden(authorization.error);
+  return check(text(tenantId));
+}
+
+/**
+ * Description: Run a live PostgreSQL connectivity check for one tenant.
+ * Input: Untrusted tenant id.
+ * Output: healthy / unhealthy result or forbidden / not_found refusal.
+ * Use case: Database Information "Health check" button on /platform/tenants/[id].
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-28
+ * Last modified: 2026-11-28
+ */
+export async function checkTenantDatabaseHealthAction(
+  tenantId: unknown,
+): Promise<TenantHealthCheckActionResult> {
+  return runHealthCheckAction(tenantId, checkTenantDatabaseHealth);
+}
+
+/**
+ * Description: Run a live MinIO AIStor connectivity and isolation check for one tenant.
+ * Input: Untrusted tenant id.
+ * Output: healthy / unhealthy result or forbidden / not_found refusal.
+ * Use case: Storage Information "Health check" button on /platform/tenants/[id].
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-28
+ * Last modified: 2026-11-28
+ */
+export async function checkTenantStorageHealthAction(
+  tenantId: unknown,
+): Promise<TenantHealthCheckActionResult> {
+  return runHealthCheckAction(tenantId, checkTenantStorageHealth);
 }

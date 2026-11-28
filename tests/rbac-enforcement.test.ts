@@ -92,6 +92,8 @@ import {
   testDatabaseConnectionAction,
 } from "@/app/platform/(console)/tenants/actions";
 import {
+  checkTenantDatabaseHealthAction,
+  checkTenantStorageHealthAction,
   recheckSubdomainAction,
   resetMasterPasswordAction,
   rotateDatabasePasswordAction,
@@ -275,6 +277,8 @@ const PLATFORM_ACTIONS: PlatformCase[] = [
   ["updateTenantAction", "platform.tenants.edit", () => updateTenantAction(missingTenant, { status: "idle" }, new FormData())],
   ["verifyCustomDomainAction", "platform.tenants.edit", () => verifyCustomDomainAction(missingTenant)],
   ["recheckSubdomainAction", "platform.tenants.edit", () => recheckSubdomainAction(missingTenant)],
+  ["checkTenantDatabaseHealthAction", "platform.tenants.view", () => checkTenantDatabaseHealthAction(missingTenant)],
+  ["checkTenantStorageHealthAction", "platform.tenants.view", () => checkTenantStorageHealthAction(missingTenant)],
   ["resetMasterPasswordAction", "platform.tenants.credentials", () => resetMasterPasswordAction(missingTenant, { mode: "auto" })],
   ["rotateDatabasePasswordAction", "platform.tenants.credentials", () => rotateDatabasePasswordAction(missingTenant)],
   ["listAvailableBucketsAction", "platform.tenants.storage", () => listAvailableBucketsAction("", 1)],

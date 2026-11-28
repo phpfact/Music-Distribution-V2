@@ -18,7 +18,7 @@ import { recordAudit } from "@/lib/audit";
 import { getControlDb } from "@/lib/db/control";
 import { getEnv } from "@/lib/env";
 import { sanitizeLogMessage } from "@/lib/log-sanitizer";
-import { createSecret } from "@/lib/secrets";
+import { createSecret, readSecret } from "@/lib/secrets";
 import { UUID_PATTERN } from "@/lib/uuid";
 import {
   parseStorageMode,
@@ -883,5 +883,117 @@ export async function syncTenantBucketIdentityStatus(
     console.error(
       `[storage] could not set storage identity status (${enabled ? "enabled" : "disabled"}) for tenant ${tenantId}: ${sanitizeLogMessage(String(error))}`,
     );
+  }
+}
+
+export type StorageHealthProbeInput = {
+  tenantId: string;
+  tenantStatus: string;
+  bucket: {
+    bucketName: string;
+    accessKey: string;
+    secretRef: string;
+    policyName: string;
+  } | null;
+};
+
+export type StorageHealthProbeOutcome = {
+  healthy: boolean;
+  message: string;
+};
+
+/**
+ * Description: Probe live MinIO AIStor connectivity and tenant bucket isolation.
+ * Input: Tenant id, lifecycle status and active tenant_buckets record (or null).
+ * Output: { healthy: true | false, message } with safe diagnostic wording and no secrets.
+ * Use case: Storage Information "Health check" action on /platform/tenants/[id].
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-28
+ * Last modified: 2026-11-28
+ */
+export async function probeTenantStorageHealth({
+  tenantId,
+  tenantStatus,
+  bucket,
+}: StorageHealthProbeInput): Promise<StorageHealthProbeOutcome> {
+  try {
+    if (!bucket) {
+      await listRemoteBuckets();
+      return {
+        healthy: true,
+        message: "Connected to MinIO AIStor server. No bucket is assigned to this tenant yet.",
+      };
+    }
+
+    const exists = await remoteBucketExists(bucket.bucketName);
+    if (!exists) {
+      return {
+        healthy: false,
+        message: "Assigned bucket does not exist on MinIO AIStor.",
+      };
+    }
+
+    if (tenantStatus === "suspended") {
+      const [tags, userInfo] = await Promise.all([
+        getRemoteBucketTags(bucket.bucketName),
+        getStorageUserInfo(bucket.accessKey),
+      ]);
+      if (tags[OWNER_TAG_KEY] !== ownerTagForTenant(tenantId)) {
+        return {
+          healthy: false,
+          message: "The storage bucket ownership tag could not be verified.",
+        };
+      }
+      if (!userInfo || userInfo.status !== "disabled" || userInfo.policyName !== bucket.policyName) {
+        return {
+          healthy: false,
+          message: "Tenant IAM identity state does not match suspended isolation rules.",
+        };
+      }
+      return {
+        healthy: true,
+        message:
+          "Connected to MinIO AIStor. Bucket exists and tenant IAM access is disabled while suspended.",
+      };
+    }
+
+    let secretKey: string;
+    try {
+      secretKey = await readSecret(bucket.secretRef, "tenant_storage_secret");
+    } catch (error) {
+      console.error(
+        `[storage] could not decrypt storage secret for health check on tenant ${tenantId}: ${sanitizeLogMessage(String(error))}`,
+      );
+      return {
+        healthy: false,
+        message: "Stored MinIO storage credentials could not be decrypted.",
+      };
+    }
+
+    await verifyTenantStorageIsolation(
+      tenantId,
+      bucket.bucketName,
+      bucket.accessKey,
+      bucket.policyName,
+      secretKey,
+    );
+    return {
+      healthy: true,
+      message: "Connected to MinIO AIStor. Bucket, ownership tag, and tenant IAM credentials verified.",
+    };
+  } catch (error) {
+    if (error instanceof StorageProviderError) {
+      if (error.code === "unreachable") {
+        return { healthy: false, message: "Could not establish connection to MinIO AIStor." };
+      }
+      if (error.code === "not_found") {
+        return { healthy: false, message: "Assigned bucket does not exist on MinIO AIStor." };
+      }
+      return { healthy: false, message: error.message };
+    }
+    console.error(
+      `[storage] MinIO health check failed for tenant ${tenantId}: ${sanitizeLogMessage(String(error))}`,
+    );
+    return { healthy: false, message: "Could not establish connection to MinIO AIStor." };
   }
 }

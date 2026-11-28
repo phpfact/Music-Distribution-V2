@@ -124,8 +124,11 @@
   via `<SensitiveValue>`.
 - **Tenant details (`/platform/tenants/[id]`):** `Storage Information` card displays
   assignment mode, masked bucket name, verification status, masked IAM access key,
-  policy name, and `AssignStorageBucket` dialog when `storage === null`; status
-  history renders `tenant.bucket_created` and `tenant.bucket_assigned`.
+  policy name, an inline `HealthCheckControl` ("Health check" button testing live
+  MinIO AIStor reachability, bucket/ownership tag, and tenant IAM isolation, showing
+  `Healthy` / `Unhealthy` + latency), and `AssignStorageBucket` dialog when
+  `storage === null`; status history renders `tenant.bucket_created` and
+  `tenant.bucket_assigned`.
 - The AIStor Console (built into the server) remains published on
   `127.0.0.1:${AISTOR_CONSOLE_PORT:-9001}`.
 
