@@ -618,8 +618,10 @@ export async function updateTenantProfile(
       return exists === 0 ? NOT_FOUND : { ok: false, reason: "invalid_state", message: "This tenant changed while the form was being saved. Reload the form and try again." };
     }
     const kind  = uniqueViolationField(error, stage);
-    const field = kind ? editField(kind) : null;
-    if (kind && field) return { ok: false, reason: "validation", fieldErrors: { [field]: TAKEN_MESSAGES[kind] } };
+    const field = kind && kind !== "bucketName" ? editField(kind) : null;
+    if (kind && kind !== "bucketName" && field) {
+      return { ok: false, reason: "validation", fieldErrors: { [field]: TAKEN_MESSAGES[kind] } };
+    }
     console.error(`[tenants] could not update tenant ${id}: ${describeError(error)}`);
     return UNAVAILABLE;
   }

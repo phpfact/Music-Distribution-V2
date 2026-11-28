@@ -20,6 +20,7 @@ readonly PLATFORM_BUCKET="md-platform"      # Platform Owner bucket
 readonly BACKUP_BUCKET="md-backups"         # database backup storage
 readonly PLATFORM_POLICY="md-platform-rw"   # read/write/delete on PLATFORM_BUCKET
 readonly BACKUP_POLICY="md-backup-rw"       # read/write (no delete) on BACKUP_BUCKET
+readonly PROVISIONER_POLICY="md-provisioner" # bucket + tenant IAM provisioning (no object data)
 readonly OWNER_TAG_KEY="md-owner"           # bucket ownership marker (TRD §4.4)
 readonly SMOKE_PREFIX="smoke"               # probe objects of smoke tests
 
@@ -121,11 +122,13 @@ set_alias() {
 load_credentials() {
   local name
   for name in AISTOR_ENDPOINT MINIO_ROOT_USER MINIO_ROOT_PASSWORD \
+              AISTOR_PROVISIONER_ACCESS_KEY AISTOR_PROVISIONER_SECRET_KEY \
               AISTOR_PLATFORM_ACCESS_KEY AISTOR_PLATFORM_SECRET_KEY \
               AISTOR_BACKUP_ACCESS_KEY AISTOR_BACKUP_SECRET_KEY; do
     [ -n "${!name:-}" ] || die "$name is not set (see .env.example)."
   done
   set_alias aistor "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+  set_alias provisioner "$AISTOR_PROVISIONER_ACCESS_KEY" "$AISTOR_PROVISIONER_SECRET_KEY"
   set_alias platform "$AISTOR_PLATFORM_ACCESS_KEY" "$AISTOR_PLATFORM_SECRET_KEY"
   set_alias backup "$AISTOR_BACKUP_ACCESS_KEY" "$AISTOR_BACKUP_SECRET_KEY"
 }
@@ -305,6 +308,73 @@ ensure_policy() {
   info "  policy $name: limited to bucket $bucket"
 }
 
+# Description: Write the least-privilege policy for the app's provisioner identity.
+# Input: $1 = file path.
+# Output: The policy JSON allowing bucket + tenant IAM provisioning without object read/write.
+# Use case: ensure_provisioner_policy.
+# Author: Mr. Sachin Sharma
+# Created: 2026-11-28
+# Last modified: 2026-11-28
+write_provisioner_policy() {
+  local file=$1
+  cat > "$file" <<JSON
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListAllMyBuckets",
+        "s3:CreateBucket",
+        "s3:DeleteBucket",
+        "s3:ListBucket",
+        "s3:GetBucketLocation",
+        "s3:GetBucketTagging",
+        "s3:PutBucketTagging",
+        "s3:GetBucketPolicy",
+        "s3:PutBucketPolicy",
+        "s3:DeleteBucketPolicy"
+      ],
+      "Resource": ["arn:aws:s3:::*"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "admin:CreateUser",
+        "admin:DeleteUser",
+        "admin:EnableUser",
+        "admin:DisableUser",
+        "admin:GetUser",
+        "admin:ListUsers",
+        "admin:CreatePolicy",
+        "admin:DeletePolicy",
+        "admin:GetPolicy",
+        "admin:AttachUserOrGroupPolicy",
+        "admin:ListUserPolicies"
+      ],
+      "Resource": ["*"]
+    }
+  ]
+}
+JSON
+}
+
+# Description: Create or update the provisioner policy (no object read/write).
+# Input: $1 = policy name.
+# Output: The policy exists with exactly the generated statements.
+# Use case: install.
+# Author: Mr. Sachin Sharma
+# Created: 2026-11-28
+# Last modified: 2026-11-28
+ensure_provisioner_policy() {
+  local name=$1 file
+  file=$(mktemp)
+  write_provisioner_policy "$file"
+  mc admin policy create aistor "$name" "$file" >/dev/null
+  rm -f "$file"
+  info "  policy $name: bucket & tenant IAM provisioning (no object data)"
+}
+
 # Description: Read which policies are attached to an identity.
 # Input: $1 = access key.
 # Output: The attached policy names (comma-separated), or nothing.
@@ -468,7 +538,9 @@ cmd_install() {
   info "Policies:"
   ensure_policy "$PLATFORM_POLICY" "$PLATFORM_BUCKET" yes
   ensure_policy "$BACKUP_POLICY" "$BACKUP_BUCKET" no
+  ensure_provisioner_policy "$PROVISIONER_POLICY"
   info "Identities:"
+  ensure_identity "$AISTOR_PROVISIONER_ACCESS_KEY" "$AISTOR_PROVISIONER_SECRET_KEY" "$PROVISIONER_POLICY"
   ensure_identity "$AISTOR_PLATFORM_ACCESS_KEY" "$AISTOR_PLATFORM_SECRET_KEY" "$PLATFORM_POLICY"
   ensure_identity "$AISTOR_BACKUP_ACCESS_KEY" "$AISTOR_BACKUP_SECRET_KEY" "$BACKUP_POLICY"
   info ""
@@ -617,6 +689,10 @@ cmd_validate() {
   done
 
   info "Identities:"
+  check_that "identity $AISTOR_PROVISIONER_ACCESS_KEY is enabled" \
+    [ "$(identity_status "$AISTOR_PROVISIONER_ACCESS_KEY")" = "enabled" ]
+  check_that "identity $AISTOR_PROVISIONER_ACCESS_KEY holds only $PROVISIONER_POLICY" \
+    [ "$(identity_policy "$AISTOR_PROVISIONER_ACCESS_KEY")" = "$PROVISIONER_POLICY" ]
   check_that "identity $AISTOR_PLATFORM_ACCESS_KEY is enabled" \
     [ "$(identity_status "$AISTOR_PLATFORM_ACCESS_KEY")" = "enabled" ]
   check_that "identity $AISTOR_PLATFORM_ACCESS_KEY holds only $PLATFORM_POLICY" \
@@ -630,6 +706,8 @@ cmd_validate() {
   # Registered for cleanup first, in case a check unexpectedly succeeds.
   smoke_objects+=("$BACKUP_BUCKET/${SMOKE_PREFIX}/denied-probe" "$PLATFORM_BUCKET/${SMOKE_PREFIX}/denied-probe")
   probe_buckets+=("md-denied-probe")
+  expect_denied "provisioner identity writing to $PLATFORM_BUCKET" mc pipe "provisioner/$PLATFORM_BUCKET/${SMOKE_PREFIX}/denied-probe" </dev/null
+  expect_denied "provisioner identity writing to $BACKUP_BUCKET" mc pipe "provisioner/$BACKUP_BUCKET/${SMOKE_PREFIX}/denied-probe" </dev/null
   expect_denied "platform identity listing $BACKUP_BUCKET" mc ls "platform/$BACKUP_BUCKET"
   expect_denied "platform identity writing to $BACKUP_BUCKET" mc pipe "platform/$BACKUP_BUCKET/${SMOKE_PREFIX}/denied-probe" </dev/null
   expect_denied "backup identity listing $PLATFORM_BUCKET" mc ls "backup/$PLATFORM_BUCKET"

@@ -271,7 +271,7 @@ describe("platform modules", () => {
 
     // Before: Master Platform holds every platform.tenants.* privilege.
     const before = await loadPlatformAccess(getControlDb(), ownerId);
-    expect(tenantKeys(before.permissions)).toHaveLength(6);
+    expect(tenantKeys(before.permissions)).toHaveLength(7);
 
     // Off: the very next read has none of them (other modules untouched).
     const off = await setPlatformModuleAction("platform.tenants", false);
@@ -294,7 +294,7 @@ describe("platform modules", () => {
     // On: the privileges come back on the next read.
     expect(await setPlatformModuleAction("platform.tenants", true)).toMatchObject({ ok: true, changed: true, module: { enabled: true } });
     const after = await loadPlatformAccess(getControlDb(), ownerId);
-    expect(tenantKeys(after.permissions)).toHaveLength(6);
+    expect(tenantKeys(after.permissions)).toHaveLength(7);
     expect(after.fingerprint).toBe(before.fingerprint);
 
     // Exactly one audit row per real change, with the module and client address.

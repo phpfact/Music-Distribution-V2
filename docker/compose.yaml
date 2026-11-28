@@ -49,9 +49,14 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in your env file (run 'make init')}
-      # Encrypts the tenant database passwords stored in the control plane.
+      # Encrypts the tenant database and storage secrets stored in the control plane.
       TENANT_SECRETS_KEY: ${TENANT_SECRETS_KEY:?Set TENANT_SECRETS_KEY in your env file (run 'make init', or see .env.example)}
       PLATFORM_BASE_DOMAIN: ${PLATFORM_BASE_DOMAIN:-localhost}
+      AISTOR_HOST: aistor
+      AISTOR_PORT: "9000"
+      AISTOR_USE_SSL: ${AISTOR_USE_SSL:-false}
+      AISTOR_PROVISIONER_ACCESS_KEY: ${AISTOR_PROVISIONER_ACCESS_KEY:-md-provisioner}
+      AISTOR_PROVISIONER_SECRET_KEY: ${AISTOR_PROVISIONER_SECRET_KEY:?Set AISTOR_PROVISIONER_SECRET_KEY in your env file (see .env.example and README, "MinIO AIStor")}
       # STORAGE_ROOT is left at its default, /app/storage (a named volume in production).
     depends_on:
       postgres:
@@ -194,6 +199,8 @@ services:
       AISTOR_ENDPOINT: http://aistor:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in your env file (see .env.example and README, "MinIO AIStor")}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in your env file (see .env.example and README, "MinIO AIStor")}
+      AISTOR_PROVISIONER_ACCESS_KEY: ${AISTOR_PROVISIONER_ACCESS_KEY:-md-provisioner}
+      AISTOR_PROVISIONER_SECRET_KEY: ${AISTOR_PROVISIONER_SECRET_KEY:?Set AISTOR_PROVISIONER_SECRET_KEY in your env file (see .env.example and README, "MinIO AIStor")}
       AISTOR_PLATFORM_ACCESS_KEY: ${AISTOR_PLATFORM_ACCESS_KEY:-md-platform}
       AISTOR_PLATFORM_SECRET_KEY: ${AISTOR_PLATFORM_SECRET_KEY:?Set AISTOR_PLATFORM_SECRET_KEY in your env file (see .env.example and README, "MinIO AIStor")}
       AISTOR_BACKUP_ACCESS_KEY: ${AISTOR_BACKUP_ACCESS_KEY:-md-backup}

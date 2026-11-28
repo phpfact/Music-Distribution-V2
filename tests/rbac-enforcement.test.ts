@@ -81,7 +81,9 @@ vi.mock("@/lib/workspace/context", async (importOriginal) => ({
 // Imported after the mocks.
 import { platformFingerprintAction } from "@/app/platform/actions";
 import {
+  assignTenantBucketAction,
   createTenantAction,
+  listAvailableBucketsAction,
   loadTenantCountRecordsAction,
   previewTenantValuesAction,
   reactivateTenantAction,
@@ -275,6 +277,8 @@ const PLATFORM_ACTIONS: PlatformCase[] = [
   ["recheckSubdomainAction", "platform.tenants.edit", () => recheckSubdomainAction(missingTenant)],
   ["resetMasterPasswordAction", "platform.tenants.credentials", () => resetMasterPasswordAction(missingTenant, { mode: "auto" })],
   ["rotateDatabasePasswordAction", "platform.tenants.credentials", () => rotateDatabasePasswordAction(missingTenant)],
+  ["listAvailableBucketsAction", "platform.tenants.storage", () => listAvailableBucketsAction("", 1)],
+  ["assignTenantBucketAction", "platform.tenants.storage", () => assignTenantBucketAction(missingTenant, "auto", "")],
   [
     "updateDatabasePasswordAction",
     "platform.tenants.credentials",
@@ -349,6 +353,19 @@ describe("platform Server Actions", () => {
 
     expect(result).toStrictEqual({ ok: false, message: NO_ACTIVE_ROLE_MESSAGE });
     expect(await denials(ownerId, "platform.tenants.view")).toBe(1);
+  });
+
+  it("createTenantAction with storageMode=manual requires platform.tenants.storage", async () => {
+    const role = await platformRole(["platform.tenants.view", "platform.tenants.create"]);
+    const { ownerId } = await signedInOwner(role);
+    const data = new FormData();
+    data.set("storageMode", "manual");
+    data.set("bucketName", "any-bucket");
+
+    const result = await createTenantAction({ status: "idle" }, data);
+
+    expect(refusalMessage(result)).toBe(FORBIDDEN_MESSAGE);
+    expect(await denials(ownerId, "platform.tenants.storage")).toBe(1);
   });
 });
 

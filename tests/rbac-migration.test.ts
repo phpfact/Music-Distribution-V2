@@ -21,6 +21,13 @@ const RBAC_MIGRATION = "20261016120000_rbac";
  * (.vibe/memory/customer-management.md).
  */
 const ADDED_AFTER_RBAC: readonly string[] = ["tenant.customers.view", "tenant.customers.create", "tenant.customers.suspend"];
+const ADDED_AFTER_RBAC_PLATFORM: readonly string[] = [
+  "platform.tenants.storage",
+  "platform.users.delete",
+];
+/** The platform privileges the rbac migration itself mirrors. */
+const rbacPlatformKeys = (): string[] =>
+  permissionKeysOfDomain("platform").filter((key) => !ADDED_AFTER_RBAC_PLATFORM.includes(key));
 /** The tenant and customer privileges the rbac migration itself mirrors. */
 const rbacTenantKeys = (): string[] =>
   [...permissionsOfDomain("tenant"), ...permissionsOfDomain("customer")]
@@ -116,7 +123,7 @@ describe("control-plane rbac migration", () => {
       roles: [{ name: "Master Platform", status: "active", system_key: "master_platform" }],
       grants: [],
     });
-    expect((first as { permissions: unknown[] }).permissions).toHaveLength(permissionKeysOfDomain("platform").length);
+    expect((first as { permissions: unknown[] }).permissions).toHaveLength(rbacPlatformKeys().length);
     const flag = await client.query(
       "SELECT 1 FROM information_schema.columns WHERE table_name = 'platform_owners' AND column_name = 'can_manage_appearance'",
     );
@@ -124,6 +131,18 @@ describe("control-plane rbac migration", () => {
 
     await client.query(rbac);
     expect(await controlSnapshot(client)).toStrictEqual(first);
+  });
+
+  it("the later control migrations complete the platform catalog mirror", async () => {
+    const { client, rbac } = await legacyDatabase("control");
+    await client.query(rbac);
+    const later = migrationsOf("control").filter((migration) => migration.name > RBAC_MIGRATION);
+    for (const migration of later) await client.query(migration.sql);
+
+    const first = (await controlSnapshot(client)) as { permissions: { key: string }[] };
+    expect(first.permissions.map((permission) => permission.key)).toStrictEqual(
+      [...permissionKeysOfDomain("platform")].sort(),
+    );
   });
 
   it("maps existing owners: the oldest active one becomes primary master, others keep only their old capabilities", async () => {
@@ -148,7 +167,7 @@ describe("control-plane rbac migration", () => {
     ]);
 
     // Step 2: exactly the pre-existing capabilities; no new management privileges.
-    const oldCapabilities = permissionKeysOfDomain("platform").filter(
+    const oldCapabilities = rbacPlatformKeys().filter(
       (key) => key.startsWith("platform.tenants.") || key.startsWith("platform.tenant_registrations."),
     );
     expect(await grantsOf(client, "Legacy Platform Owner")).toStrictEqual(

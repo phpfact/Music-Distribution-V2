@@ -62,6 +62,7 @@ describe("catalog structure", () => {
       "platform.tenants.suspend",
       "platform.tenants.provision",
       "platform.tenants.credentials",
+      "platform.tenants.storage",
       "platform.tenant_registrations.view",
       "platform.tenant_registrations.review",
       "platform.tenant_registrations.suspend",
@@ -75,6 +76,7 @@ describe("catalog structure", () => {
       "platform.users.create",
       "platform.users.edit",
       "platform.users.suspend",
+      "platform.users.delete",
       "platform.modules.manage",
     ]);
     expect(permissionKeysOfDomain("tenant")).toStrictEqual([

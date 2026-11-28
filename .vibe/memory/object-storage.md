@@ -8,10 +8,7 @@
   bucket and separate backup storage.
 - **Business goal:** strict tenant isolation for files and backups
   (PRD §4.9, §4.10, §5.7; TRD §6.3, §9, §11, §14).
-- **Status (2026-10-17):** Phase 1 (Docker setup) implemented. Phase 2
-  (tenant bucket provisioning in the app, storage credentials per tenant,
-  isolation tests, database backups into AIStor, migration of local files) not
-  started.
+- **Status (2026-11-28):** Phase 1 (Docker setup) + Phase 2 **Tenant Bucket Allocation, Manual Selection & Storage Isolation** implemented. Remaining future items: migrating profile avatars from local disk (`STORAGE_ROOT`), automated DB backups into AIStor, and tenant storage quota alerting.
 
 ## Features
 
@@ -24,8 +21,9 @@
   `docker/aistor/admin.sh` for every `make aistor-*` target.
 - Platform Owner bucket `md-platform` and backup bucket `md-backups`, each with
   an ownership tag, anonymous access off.
-- Service identities `md-platform` (read/write/delete on `md-platform` only)
-  and `md-backup` (read/write on `md-backups` only, no delete).
+- Service identities `md-platform` (read/write/delete on `md-platform` only),
+  `md-backup` (read/write on `md-backups` only, no delete), and `md-provisioner`
+  (least-privilege bucket/tag/policy/tenant-IAM provisioning, zero object read/write).
 - Makefile targets: `aistor-install`, `aistor-config-check`, `aistor-health`,
   `aistor-mc`, `aistor-buckets`, `aistor-bucket-inspect`, `aistor-smoke`,
   `aistor-usage`, `aistor-validate`.
@@ -36,11 +34,34 @@
 - `docker/scripts/lib.sh` gained `env_file_value` (moved from `seed.sh`, now
   shared by `seed.sh` and `aistor.sh`).
 
-**Phase 2 (planned, needs PRD decisions D-11, D-13 to D-18 first):** tenant
-bucket + identity + policy as provisioning steps, provisioner identity,
-policy/mapping checks, isolation test suite, `aistor-backup*`/restore targets,
-key rotation, cleanup, performance test target, app integration (storage
-module, readiness check).
+**Phase 2 — Tenant Storage Bucket Management & Isolation (done 2026-11-28):**
+
+- Least-privilege `md-provisioner` identity (`AISTOR_PROVISIONER_ACCESS_KEY` /
+  `AISTOR_PROVISIONER_SECRET_KEY`) configured in `docker/compose.yaml`,
+  `docker/aistor/admin.sh`, `docker/scripts/aistor.sh`, and `src/lib/env.ts`.
+- Control-plane Prisma model `TenantBucket` (`tenant_buckets`), enums
+  `TenantBucketAssignmentMode` (`automatic | manual`) & `TenantBucketStatus`
+  (`provisioning | ready | failed | retired`), unique `bucket_name`/`access_key`/
+  `policy_name`, partial unique index on non-retired `tenant_id`, and SQL CHECK
+  constraints (`prisma/control/migrations/20261128160000_tenant_storage_buckets`).
+- RBAC privilege `platform.tenants.storage` (requires `platform.tenants.view`,
+  `sortOrder: 170`) enforced on Manual bucket selection during create, bucket
+  listing (`listAvailableBucketsAction`), and existing-tenant assignment
+  (`assignTenantBucketAction`).
+- Synchronous Automatic (default) or Manual existing-bucket provisioning &
+  verification in `src/lib/storage/buckets.ts` + `src/lib/tenants/service/create.ts`,
+  with PostgreSQL advisory lock (`md:bucket-claim`), idempotent compensation
+  rollback (deletes newly created Automatic bucket or strips `md-owner` tag on
+  Manual rollback without deleting existing data), and `verify` provisioning
+  re-check (`src/lib/provisioning/steps.ts`).
+- Dedicated per-tenant IAM user (`md-t-<32hex>`) + per-bucket canned policy
+  (`md-t-<32hex>-rw`), secret stored encrypted in `secrets` (`purpose =
+  "tenant_storage_secret"`), disabled/enabled synchronously on tenant
+  suspend/reactivate (`syncTenantBucketIdentityStatus`).
+- Tenant-scoped S3 + Admin v4 HTTP client (`src/lib/storage/s3-client.ts`,
+  AWS SigV4 + MinIO `madmin` Argon2id/AES-256-GCM envelope) and control-plane
+  verified object API (`src/lib/storage/tenant-objects.ts`) for upload,
+  download, delete, and list.
 
 ## User Flow (operator)
 
@@ -63,32 +84,58 @@ module, readiness check).
 
 ## Business Rules
 
-- One bucket per tenant (phase 2); Platform Owner bucket and backup storage
-  are separate and never reachable with tenant credentials.
-- A bucket is never reassigned or reused.
+- One exclusive storage bucket per tenant; Platform Owner (`md-platform`) and
+  backup (`md-backups`) buckets are system-reserved and never reachable with
+  tenant credentials or eligible for manual assignment.
+- Manual assignment is restricted to unmapped, untagged existing buckets
+  (neither present in `tenant_buckets` active/retired nor carrying `md-owner`),
+  whether empty or already containing objects; on assignment `md-owner=tenant:<id>`
+  is set and any bucket policy is removed.
 - Root credentials are for bootstrap and break-glass only, never given to the
-  app.
+  app; `md-provisioner` handles bucket/IAM setup without object read/write,
+  while each tenant uses only its own IAM identity and bucket resolved from the
+  control plane (`resolveTenantStorageContext`).
 - The backup identity cannot delete (deletion only through a future retention
   procedure).
+- Pre-existing tenants without a `tenant_buckets` row remain valid and can be
+  assigned a bucket retroactively via `/platform/tenants/[id]`; profile avatars
+  continue using local `STORAGE_ROOT` (`src/lib/storage/profile-images.ts`).
 
 ## Validations
 
-- `aistor-config-check` (host): required variables present; placeholders
-  (`change-me…`) rejected in production; `minioadmin` rejected always; root
-  user ≥ 3 chars; secrets ≥ 8 chars (≥ 16 in production); access keys match
-  `^[A-Za-z0-9._-]{3,64}$` and are all different; license file exists, is
-  non-empty and readable (warning if group/other can read it); the image is
-  pinned by digest; `compose config` is valid. Problems name variables only.
-- `admin.sh inspect` validates the bucket name (S3 rules) before use.
+- `aistor-config-check` (host): checks `AISTOR_PROVISIONER_ACCESS_KEY` /
+  `AISTOR_PROVISIONER_SECRET_KEY` alongside root, platform and backup keys;
+  placeholders (`change-me…`) rejected in production; `minioadmin` rejected always;
+  all four access keys must differ; license file checked. Problems name variables only.
+- `src/lib/storage/rules.ts` (`validateBucketName`, `validateTenantObjectKey`,
+  `parseStorageMode`) shared identically across frontend form models and backend
+  actions/services: enforces S3 naming, blocks reserved buckets, blocks path
+  traversal (`..`, leading/trailing slashes, backslashes, control chars).
+- Backend validates ownership (`md-owner` tag), availability (`tenant_buckets`
+  active & retired), advisory lock + unique constraint against concurrent claims,
+  and never trusts frontend-submitted bucket names blindly.
 
 ## UI Behavior
 
-- No application UI in phase 1. The AIStor Console (built into the server) is
-  published on `127.0.0.1:${AISTOR_CONSOLE_PORT:-9001}`.
+- **Create tenant (`/platform/tenants/new`):** `Storage Information` section sits
+  between Database and Domain (`Automatic` default, `Manual` available when holding
+  `platform.tenants.storage`, rendering `<SearchableSelect>` backed by
+  `listAvailableBucketsAction`); `SuccessPanel` displays the assigned bucket masked
+  via `<SensitiveValue>`.
+- **Tenant details (`/platform/tenants/[id]`):** `Storage Information` card displays
+  assignment mode, masked bucket name, verification status, masked IAM access key,
+  policy name, and `AssignStorageBucket` dialog when `storage === null`; status
+  history renders `tenant.bucket_created` and `tenant.bucket_assigned`.
+- The AIStor Console (built into the server) remains published on
+  `127.0.0.1:${AISTOR_CONSOLE_PORT:-9001}`.
 
 ## Database
 
-- None in phase 1. Phase 2 (TRD §13): `tenant_buckets`, backup records.
+- `tenant_buckets` table (`prisma/control/schema.prisma`, migration
+  `20261128160000_tenant_storage_buckets`), linked 1:1 for non-retired buckets
+  with `tenants` and storing `secret_ref` -> `secrets` (`purpose =
+  "tenant_storage_secret"`), plus `platform.tenants.storage` row in
+  `platform_permissions`.
 
 ## APIs
 

@@ -10,6 +10,7 @@
  */
 import { validateCustomDomain, validateSubdomainLabel } from "@/lib/domains/rules";
 import { MAX_PROFILE_IMAGE_BYTES, validateProfileImage } from "@/lib/storage/image";
+import { validateBucketName } from "@/lib/storage/rules";
 import {
   checkMasterPassword,
   parsePort,
@@ -33,7 +34,7 @@ export type CredentialMode = "auto" | "manual";
 export type DatabaseMode = "provisioned" | "existing";
 
 /** The form's sections, in the order the form shows them. */
-export type FormSectionId = "profile" | "login" | "database" | "domain";
+export type FormSectionId = "profile" | "login" | "database" | "storage" | "domain";
 
 /**
  * The sections that have their own Auto-Generate / Manual switch. The tenant
@@ -45,7 +46,7 @@ export type ModeSection = Exclude<FormSectionId, "profile">;
 export type SectionModes = Record<ModeSection, CredentialMode>;
 
 /** The order the switchable sections appear in on the page. */
-export const MODE_SECTIONS: readonly ModeSection[] = ["login", "database", "domain"];
+export const MODE_SECTIONS: readonly ModeSection[] = ["login", "database", "storage", "domain"];
 
 /** The same whatever the switches say. */
 export type SharedValues = {
@@ -65,6 +66,7 @@ export type ManualValues = {
   databaseUser: string;
   databasePassword: string;
   databasePort: string;
+  bucketName: string;
 };
 
 export type FormValues = {
@@ -92,6 +94,7 @@ export type GeneratedField = (typeof GENERATED_FIELDS)[number];
 export const SECTION_GENERATED_FIELDS: Record<ModeSection, readonly GeneratedField[]> = {
   login: ["username"],
   database: ["databaseName", "databaseUser"],
+  storage: [],
   domain: ["subdomain"],
 };
 
@@ -99,6 +102,7 @@ export const SECTION_GENERATED_FIELDS: Record<ModeSection, readonly GeneratedFie
 export const SECTION_MODE_FIELD: Record<ModeSection, CreateTenantField> = {
   login: "loginMode",
   database: "databaseCredentialMode",
+  storage: "storageMode",
   domain: "subdomainMode",
 };
 
@@ -117,6 +121,7 @@ const SECTION_MODE_DEPENDENT_FIELDS: Record<ModeSection, readonly CreateTenantFi
     "databasePassword",
     "databasePort",
   ],
+  storage: ["storageMode", "bucketName"],
   domain: ["subdomainMode", "subdomain"],
 };
 
@@ -139,8 +144,8 @@ export const CONNECTION_FIELDS = [
  */
 export function initialFormValues(defaultPort: number): FormValues {
   return {
-    // Auto-Generate is the default everywhere: the owner only types a name and email.
-    modes: { login: "auto", database: "auto", domain: "auto" },
+    // Auto-Generate / Automatic is the default everywhere: the owner only types a name and email.
+    modes: { login: "auto", database: "auto", storage: "auto", domain: "auto" },
     shared: { fullName: "", phone: "", email: "", customDomain: "" },
     generated: null,
     manual: {
@@ -152,8 +157,9 @@ export function initialFormValues(defaultPort: number): FormValues {
       databaseUser: "",
       databasePassword: "",
       databasePort: String(defaultPort),
+      bucketName: "",
     },
-    prefilledFromPreview: { login: false, database: false, domain: false },
+    prefilledFromPreview: { login: false, database: false, storage: false, domain: false },
   };
 }
 
@@ -184,8 +190,10 @@ export function sectionOfGeneratedField(field: GeneratedField): ModeSection {
  * Created: 2026-10-15
  * Last modified: 2026-10-15
  */
+const PREVIEW_SECTIONS: readonly ModeSection[] = ["login", "database", "domain"];
+
 export function anySectionAuto(values: FormValues): boolean {
-  return MODE_SECTIONS.some((section) => values.modes[section] === "auto");
+  return PREVIEW_SECTIONS.some((section) => values.modes[section] === "auto");
 }
 
 export type ModeSwitch = {
@@ -412,6 +420,8 @@ const FIELD_SECTIONS: Record<CreateTenantField, FormSectionId> = {
   databaseUser: "database",
   databasePassword: "database",
   databasePort: "database",
+  storageMode: "storage",
+  bucketName: "storage",
   subdomainMode: "domain",
   subdomain: "domain",
   customDomain: "domain",
@@ -480,6 +490,9 @@ export function buildCreateFormData(values: FormValues, profileImage: File | nul
   if (values.modes.database === "manual") {
     set("databasePassword", values.manual.databasePassword);
     set("databasePort", values.manual.databasePort);
+  }
+  if (values.modes.storage === "manual") {
+    set("bucketName", values.manual.bucketName);
   }
   if (profileImage) set("profileImage", profileImage);
   return data;
@@ -568,9 +581,14 @@ export function validateField(
     // The switches and the database mode are radio groups: always a valid choice.
     case "loginMode":
     case "databaseCredentialMode":
+    case "storageMode":
     case "subdomainMode":
     case "databaseMode":
       return undefined;
+    case "bucketName":
+      return values.modes.storage === "manual"
+        ? errorOf(validateBucketName(manual.bucketName))
+        : undefined;
     // Auto sections: one "not ready" message per section, at its first identifier.
     case "username":
       return loginManual ? errorOf(validateTenantUsername(manual.username)) : notGeneratedYet(values);
@@ -678,6 +696,7 @@ export const FORM_SECTIONS: readonly { id: FormSectionId; title: string; anchor:
   { id: "profile", title: "Personal Information", anchor: "create-tenant-personal-information" },
   { id: "login", title: "Login Information", anchor: "create-tenant-login-information" },
   { id: "database", title: "Database Information", anchor: "create-tenant-database-information" },
+  { id: "storage", title: "Storage Information", anchor: "create-tenant-storage-information" },
   { id: "domain", title: "Domain Information", anchor: "create-tenant-domain-information" },
 ];
 
@@ -696,6 +715,8 @@ export const FIELD_LABELS: Readonly<Record<CreateTenantField, string>> = {
   databaseUser: "Database user",
   databasePassword: "Database password",
   databasePort: "Port",
+  storageMode: "Storage mode",
+  bucketName: "Storage bucket",
   subdomainMode: "Subdomain value",
   subdomain: "SaaS subdomain",
   customDomain: "Custom domain",

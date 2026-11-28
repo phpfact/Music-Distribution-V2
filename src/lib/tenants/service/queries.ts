@@ -333,7 +333,9 @@ export type TenantHistoryAction =
   | "tenant.provisioned"
   | "tenant.provisioning_failed"
   | "tenant.suspended"
-  | "tenant.reactivated";
+  | "tenant.reactivated"
+  | "tenant.bucket_created"
+  | "tenant.bucket_assigned";
 
 const HISTORY_ACTIONS: readonly TenantHistoryAction[] = [
   "tenant.created",
@@ -341,6 +343,8 @@ const HISTORY_ACTIONS: readonly TenantHistoryAction[] = [
   "tenant.provisioning_failed",
   "tenant.suspended",
   "tenant.reactivated",
+  "tenant.bucket_created",
+  "tenant.bucket_assigned",
 ];
 const HISTORY_LIMIT = 50;
 
@@ -382,6 +386,15 @@ export type TenantDetails = {
     schemaStatus: "pending" | "current" | "failed";
     schemaVersion: string | null;
   };
+  storage: {
+    bucketName: string;
+    assignmentMode: "automatic" | "manual";
+    status: "provisioning" | "ready" | "failed" | "retired";
+    accessKey: string;
+    policyName: string;
+    verifiedAt: string | null;
+    lastError: string | null;
+  } | null;
   domains: {
     baseDomain: string;
     subdomain: {
@@ -528,6 +541,19 @@ export async function getTenantDetails(id: string): Promise<TenantDetails | null
         select: { attempt: true, status: true, step: true, errorCode: true, errorMessage: true },
       },
       provisioningSteps: { select: { step: true } },
+      buckets: {
+        where: { status: { not: "retired" } },
+        take: 1,
+        select: {
+          bucketName: true,
+          assignmentMode: true,
+          status: true,
+          accessKey: true,
+          policyName: true,
+          verifiedAt: true,
+          lastError: true,
+        },
+      },
     },
   });
   if (!tenant) return null;
@@ -589,6 +615,7 @@ export async function getTenantDetails(id: string): Promise<TenantDetails | null
 
   const lastSuspension =
     tenant.status === "suspended" ? history.find((entry) => entry.action === "tenant.suspended") : undefined;
+  const activeBucket = tenant.buckets[0] ?? null;
 
   return {
     id: tenant.id,
@@ -611,6 +638,17 @@ export async function getTenantDetails(id: string): Promise<TenantDetails | null
       schemaStatus: tenant.schemaStatus,
       schemaVersion: tenant.schemaVersion,
     },
+    storage: activeBucket
+      ? {
+          bucketName: activeBucket.bucketName,
+          assignmentMode: activeBucket.assignmentMode,
+          status: activeBucket.status,
+          accessKey: activeBucket.accessKey,
+          policyName: activeBucket.policyName,
+          verifiedAt: iso(activeBucket.verifiedAt),
+          lastError: activeBucket.lastError,
+        }
+      : null,
     domains: {
       baseDomain: platformBaseDomain,
       subdomain: subdomain

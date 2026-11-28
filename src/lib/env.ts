@@ -35,6 +35,14 @@ export type Env = {
   platformBaseDomain: string;
   /** Absolute directory that holds uploaded files (src/lib/storage). */
   storageRoot: string;
+  /** MinIO AIStor S3 + admin API connection and provisioner identity. */
+  aistor: {
+    host: string;
+    port: number;
+    useSsl: boolean;
+    provisionerAccessKey: string;
+    provisionerSecretKey: string;
+  };
 };
 
 const PLACEHOLDER_PREFIX           = "change-me";
@@ -45,6 +53,8 @@ const DEFAULT_PLATFORM_BASE_DOMAIN = "localhost";
 // src/lib/domains/rules.ts, which is client-safe and kept separate from env.
 const HOSTNAME_LABEL_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const HOSTNAME_MAX_LENGTH    = 253;
+const IPV4_PATTERN           = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const ACCESS_KEY_PATTERN     = /^[A-Za-z0-9._-]{3,64}$/;
 
 export class EnvValidationError extends Error {
   constructor(readonly problems: string[]) {
@@ -181,10 +191,47 @@ export function parseEnv(source: NodeJS.ProcessEnv): Env {
     return path.resolve(value);
   };
 
+  /**
+   * Description: Read an internal storage endpoint host (DNS hostname or IPv4).
+   * Input: The variable name and the default.
+   * Output: The host string; records a problem for invalid schemes, ports or paths.
+   * Use case: parseEnv (AISTOR_HOST).
+   * Author: Mr. Sachin Sharma
+   * Created: 2026-11-28
+   * Last modified: 2026-11-28
+   */
+  const serviceHost = (name: string, fallback: string): string => {
+    const value  = source[name]?.trim() || fallback;
+    const labels = value.split(".");
+    const isHostname =
+      value.length <= HOSTNAME_MAX_LENGTH &&
+      labels.every((label) => HOSTNAME_LABEL_PATTERN.test(label)) &&
+      !/^[0-9]+$/.test(labels.at(-1) ?? "");
+    if (!isHostname && !IPV4_PATTERN.test(value)) {
+      problems.push(
+        `${name} must be a lower-case host name or IPv4 address (no scheme, port or path)`,
+      );
+      return fallback;
+    }
+    return value;
+  };
+
   const nodeEnv = source.NODE_ENV;
   if (nodeEnv !== "development" && nodeEnv !== "production" && nodeEnv !== "test") {
     problems.push("NODE_ENV must be one of: development, production, test");
   }
+
+  const aistorAccessKey = source.AISTOR_PROVISIONER_ACCESS_KEY?.trim() || "md-provisioner";
+  if (!ACCESS_KEY_PATTERN.test(aistorAccessKey)) {
+    problems.push(
+      "AISTOR_PROVISIONER_ACCESS_KEY must be 3 to 64 characters: letters, digits, dot, underscore, hyphen",
+    );
+  }
+  const aistorSecretRaw = source.AISTOR_PROVISIONER_SECRET_KEY;
+  const aistorSecretKey =
+    nodeEnv === "test" && aistorSecretRaw === undefined
+      ? ""
+      : secret("AISTOR_PROVISIONER_SECRET_KEY");
 
   const env: Env = {
     nodeEnv: nodeEnv === "production" || nodeEnv === "test" ? nodeEnv : "development",
@@ -207,6 +254,13 @@ export function parseEnv(source: NodeJS.ProcessEnv): Env {
     platformBaseDomain: hostname("PLATFORM_BASE_DOMAIN", DEFAULT_PLATFORM_BASE_DOMAIN),
     // The default is /app/storage in the containers (the working directory is /app).
     storageRoot: absolutePath("STORAGE_ROOT", path.resolve("storage")),
+    aistor: {
+      host: serviceHost("AISTOR_HOST", "127.0.0.1"),
+      port: integer("AISTOR_PORT", 9000, 1, 65535),
+      useSsl: source.AISTOR_USE_SSL?.trim() === "true",
+      provisionerAccessKey: aistorAccessKey,
+      provisionerSecretKey: aistorSecretKey,
+    },
   };
 
   if (problems.length > 0) {

@@ -26,9 +26,14 @@ import {
 } from "@/lib/provisioning";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { createSecret } from "@/lib/secrets";
+import {
+  prepareAutomaticBucket,
+  prepareManualBucket,
+} from "@/lib/storage/buckets";
 import { deleteStoredFile } from "@/lib/storage/files";
 import { validateProfileImage } from "@/lib/storage/image";
 import { storeProfileImage } from "@/lib/storage/profile-images";
+import { parseStorageMode, type StorageMode, validateBucketName } from "@/lib/storage/rules";
 import {
   generateDatabasePassword,
   generateMasterPassword,
@@ -74,7 +79,9 @@ export type CreateTenantField =
   | "loginMode"
   | "databaseCredentialMode"
   | "subdomainMode"
-  | "databaseMode";
+  | "databaseMode"
+  | "storageMode"
+  | "bucketName";
 
 export type CreateTenantFieldErrors = Partial<Record<CreateTenantField, string>>;
 
@@ -118,11 +125,21 @@ export type CreateTenantInput = {
   databaseCredentialMode: string;
   subdomainMode: string;
   databaseMode: string;
+  /** Storage assignment mode ("auto" | "manual"). Defaults to "auto" when omitted. */
+  storageMode?: string;
+  /** Existing bucket name when storageMode is "manual". */
+  bucketName?: string;
   profileImage: { bytes: Uint8Array } | null;
 };
 
 export type CreateTenantResult =
-  | { ok: true; tenantId: string; generatedMasterPassword?: string }
+  | {
+      ok: true;
+      tenantId: string;
+      bucketName: string;
+      storageMode: "automatic" | "manual";
+      generatedMasterPassword?: string;
+    }
   | {
       ok: false;
       reason: "validation";
@@ -132,9 +149,11 @@ export type CreateTenantResult =
     }
   | ServiceFailure<"rate_limited" | "unavailable">;
 
-/** For tests: replace the up-front name checks (e.g. to provoke a unique violation). */
+/** For tests: replace the up-front name checks or storage preparers. */
 export type CreateTenantDeps = {
   takenInControlPlane?: typeof takenInControlPlane;
+  prepareAutomaticBucket?: typeof prepareAutomaticBucket;
+  prepareManualBucket?: typeof prepareManualBucket;
 };
 
 const CREATE_LIMIT = { limit: 20, windowSeconds: 60 * 60 };
@@ -142,6 +161,8 @@ const CREATE_LIMIT = { limit: 20, windowSeconds: 60 * 60 };
 type ValidTenant = {
   modes: CredentialModes;
   databaseMode: DatabaseMode;
+  storageMode: StorageMode;
+  bucketName: string | null;
   fullName: string;
   phone: string | null;
   username: string;
@@ -278,6 +299,19 @@ function validateInput(
       ? null
       : check("customDomain", normalizeCustomDomainInput(input.customDomain, env.platformBaseDomain));
 
+  // Storage assignment mode: defaults to "auto" when omitted by internal/legacy callers.
+  const rawStorageMode = input.storageMode === undefined ? "auto" : input.storageMode;
+  const storageMode    = parseStorageMode(rawStorageMode);
+  if (!storageMode) {
+    fieldErrors.storageMode = "Choose Automatic or Manual.";
+  }
+  let bucketName: string | null = null;
+  if (storageMode === "manual") {
+    const validBucket = validateBucketName(input.bucketName ?? "");
+    if (!validBucket.ok) fieldErrors.bucketName = validBucket.error;
+    else bucketName = validBucket.value;
+  }
+
   if (input.profileImage) {
     const image = validateProfileImage(input.profileImage.bytes);
     if (!image.ok) fieldErrors.profileImage = image.error;
@@ -294,6 +328,8 @@ function validateInput(
         subdomain: subdomainMode as CredentialMode,
       },
       databaseMode: databaseMode as DatabaseMode,
+      storageMode: storageMode as StorageMode,
+      bucketName,
       fullName: fullName as string,
       phone: phone ?? null,
       username: username as string,
@@ -452,45 +488,50 @@ const INDEX_FIELDS: [index: string, field: NameKind][] = [
   ["tenants_database_user_key", "databaseUser"],
 ];
 
-export type InsertStage = "tenant" | "subdomain" | "customDomain" | "other";
+export type InsertStage = "tenant" | "subdomain" | "customDomain" | "bucket" | "other";
+
+export type UniqueField = NameKind | "bucketName";
 
 /**
  * Description: Map a unique violation at insert time to its form field.
  * Input: The thrown error and the insert stage that failed.
- * Output: The name kind the violated index protects, or null for any other error.
+ * Output: The field name the violated index protects, or null for any other error.
  *   Catches races between two concurrent creates.
  * Use case: createTenant's transaction error handling.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-28
  */
-export function uniqueViolationField(error: unknown, stage: InsertStage): NameKind | null {
+export function uniqueViolationField(error: unknown, stage: InsertStage): UniqueField | null {
   if (typeof error !== "object" || error === null || (error as { code?: unknown }).code !== "P2002") {
     return null;
   }
   // With the pg driver adapter the index name is in meta.driverAdapterError;
   // the message carries it too. Searching both survives either shape.
   const detail = `${JSON.stringify((error as { meta?: unknown }).meta ?? {})} ${String((error as Error).message)}`;
+  if (detail.includes("tenant_buckets_bucket_name_key")) return "bucketName";
   for (const [index, field] of INDEX_FIELDS) {
     if (detail.includes(index)) return field;
   }
   if (stage === "subdomain" || stage === "customDomain") return stage;
+  if (stage === "bucket") return "bucketName";
   return null;
 }
 
 // ---------------------------------------------------------------------------
 
 /**
- * Description: Create the tenant record (§8.1 steps 1-7 and 9).
+ * Description: Create the tenant record and provision its dedicated storage bucket
+ *   (§8.1 steps 1-7 and 9).
  * Input: The raw request values, the acting owner and optional test dependencies.
- * Output: The new tenant id (plus the generated master password once, for an Auto
- *   login), field errors, or a rate-limit/unavailable message. One transaction
- *   writes the tenant, domains, encrypted database secret, admin password hash and
- *   audit event. Provisioning is not started here.
+ * Output: The new tenant id and assigned bucket name (plus the generated master
+ *   password once, for an Auto login), field errors, or a rate-limit/unavailable
+ *   message. External storage setup runs synchronously outside the DB transaction
+ *   with safe compensation rollback on any database failure.
  * Use case: createTenantAction; the caller schedules startProvisioning afterwards.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-28
  */
 export async function createTenant(
   input: CreateTenantInput,
@@ -538,10 +579,10 @@ export async function createTenant(
     }
   }
 
-  // Generated here so the image key can name the tenant before the row exists.
+  // Generated here so the image key and bucket ownership tag can name the tenant before the row exists.
   const tenantId = randomUUID();
 
-  // 6. The profile image, before the transaction (files are not transactional).
+  // 6. The profile image, before storage/DB work (files are not transactional).
   let imageKey: string | null = null;
   if (input.profileImage) {
     try {
@@ -556,14 +597,55 @@ export async function createTenant(
     }
   }
 
-  // 7. One transaction. Argon2id runs first: it is slow and needs no lock.
+  const removeOrphanedImage = async () => {
+    if (!imageKey) return;
+    await deleteStoredFile(imageKey).catch((cleanupError: unknown) => {
+      console.error(`[tenants] could not remove an orphaned profile image: ${describeError(cleanupError)}`);
+    });
+  };
+
+  // 7. Hash the master password before acquiring the storage claim lock / touching AIStor.
+  let pendingAdminPasswordHash: string;
+  try {
+    pendingAdminPasswordHash = await hashPassword(tenant.masterPassword);
+  } catch (error) {
+    await removeOrphanedImage();
+    console.error(`[tenants] could not hash admin password: ${describeError(error)}`);
+    return { ok: false, reason: "unavailable", message: UNAVAILABLE_MESSAGE };
+  }
+
+  // 8. Provision or claim & isolate the external MinIO AIStor bucket synchronously.
+  const autoPreparer   = deps.prepareAutomaticBucket ?? prepareAutomaticBucket;
+  const manualPreparer = deps.prepareManualBucket ?? prepareManualBucket;
+  const prepResult =
+    tenant.storageMode === "manual"
+      ? await manualPreparer(tenantId, tenant.bucketName ?? "")
+      : await autoPreparer(tenantId);
+
+  if (!prepResult.ok) {
+    await removeOrphanedImage();
+    if (prepResult.reason === "validation") {
+      return {
+        ok: false,
+        reason: "validation",
+        fieldErrors: { [prepResult.field ?? "bucketName"]: prepResult.message },
+      };
+    }
+    return { ok: false, reason: "unavailable", message: prepResult.message };
+  }
+
+  const { prepared } = prepResult;
+
+  // 9. One DB transaction. On any failure, roll back the external storage changes cleanly.
   let stage: InsertStage = "other";
   try {
-    const pendingAdminPasswordHash = await hashPassword(tenant.masterPassword);
     await getControlDb().$transaction(async (tx) => {
       const plan = await tx.plan.findFirst({ where: { isDefault: true }, select: { id: true } });
       if (!plan) throw new Error("no default plan is configured");
-      const secretId = await createSecret(tx, "tenant_database_password", tenant.databasePassword);
+      const [dbSecretId, storageSecretId] = await Promise.all([
+        createSecret(tx, "tenant_database_password", tenant.databasePassword),
+        createSecret(tx, "tenant_storage_secret", prepared.secretKey),
+      ]);
 
       stage = "tenant";
       await tx.tenant.create({
@@ -581,7 +663,7 @@ export async function createTenant(
           databaseName: tenant.databaseName,
           databaseUser: tenant.databaseUser,
           databasePort: tenant.databasePort,
-          databaseSecretRef: secretId,
+          databaseSecretRef: dbSecretId,
           pendingAdminPasswordHash,
         },
       });
@@ -603,6 +685,22 @@ export async function createTenant(
         });
       }
 
+      stage = "bucket";
+      const bucketId = randomUUID();
+      await tx.tenantBucket.create({
+        data: {
+          id: bucketId,
+          tenantId,
+          bucketName: prepared.bucketName,
+          assignmentMode: prepared.assignmentMode,
+          status: "ready",
+          accessKey: prepared.accessKey,
+          secretRef: storageSecretId,
+          policyName: prepared.policyName,
+          verifiedAt: prepared.verifiedAt,
+        },
+      });
+
       stage = "other";
       await recordAudit(tx, {
         ...ownerAudit(actor),
@@ -610,35 +708,62 @@ export async function createTenant(
         action: "tenant.created",
         targetType: "tenant",
         targetId: tenantId,
-        // Which options were used, never the values.
+        // Which options were used, never the values/secrets.
         metadata: {
           loginMode: tenant.modes.login,
           databaseCredentialMode: tenant.modes.database,
           subdomainMode: tenant.modes.subdomain,
           databaseMode: tenant.databaseMode,
+          storageMode: prepared.assignmentMode,
+          bucketName: prepared.bucketName,
           hasCustomDomain: tenant.customDomain !== null,
+        },
+      });
+      await recordAudit(tx, {
+        ...ownerAudit(actor),
+        tenantId,
+        action: prepared.assignmentMode === "automatic" ? "tenant.bucket_created" : "tenant.bucket_assigned",
+        targetType: "tenant_bucket",
+        targetId: bucketId,
+        metadata: {
+          bucketName: prepared.bucketName,
+          assignmentMode: prepared.assignmentMode,
         },
       });
     });
   } catch (error) {
-    if (imageKey) {
-      await deleteStoredFile(imageKey).catch((cleanupError: unknown) => {
-        console.error(`[tenants] could not remove an orphaned profile image: ${describeError(cleanupError)}`);
-      });
-    }
+    await prepared.rollback();
+    await removeOrphanedImage();
     const field = uniqueViolationField(error, stage);
     if (field) {
-      return { ok: false, reason: "validation", fieldErrors: { [field]: takenMessage(field, tenant) } };
+      const message =
+        field === "bucketName"
+          ? "This storage bucket is already assigned to another tenant."
+          : takenMessage(field, tenant);
+      return { ok: false, reason: "validation", fieldErrors: { [field]: message } };
     }
     console.error(`[tenants] could not create a tenant: ${describeError(error)}`);
     return { ok: false, reason: "unavailable", message: UNAVAILABLE_MESSAGE };
+  } finally {
+    await prepared.releaseLock();
   }
 
-  // 9. A generated master password (login section on Auto) goes back once
+  // 10. A generated master password (login section on Auto) goes back once
   // and is not kept anywhere; a typed one is never echoed back.
   return tenant.modes.login === "auto"
-    ? { ok: true, tenantId, generatedMasterPassword: tenant.masterPassword }
-    : { ok: true, tenantId };
+    ? {
+        ok: true,
+        tenantId,
+        bucketName: prepared.bucketName,
+        storageMode: prepared.assignmentMode,
+        generatedMasterPassword: tenant.masterPassword,
+      }
+    : {
+        ok: true,
+        tenantId,
+        bucketName: prepared.bucketName,
+        storageMode: prepared.assignmentMode,
+      };
 }
 
 /**

@@ -60,15 +60,19 @@ name/user) to be masked behind an eye button.
 
 ### Sections and their modes
 
-| Section            | Mode field (FormData / server) | Generated in Auto                                   |
+| Section            | Mode field (FormData / server) | Generated / Provisioned in Auto                     |
 | ------------------ | ------------------------------ | --------------------------------------------------- |
 | Tenant admin login | `loginMode`                    | username (preview), master password (server)        |
 | Database           | `databaseCredentialMode`       | database name + user (preview), password and port (server) |
+| Storage            | `storageMode`                  | isolated MinIO bucket `md-t-<32hex>`, IAM user & policy |
 | Domain             | `subdomainMode`                | SaaS subdomain (preview)                            |
 
-Each is `auto` or `manual`; all start in `auto`. The old single
-`credentialMode` field is replaced by these three (the create form is its only
-client). Tenant profile has nothing to generate and has no switch.
+Each switch is `auto` or `manual`; all start in `auto` (displayed as `Automatic` |
+`Manual` on Storage). Selecting Manual on Storage requires `platform.tenants.storage`
+and presents `<SearchableSelect>` over unassigned, untagged existing buckets
+(`listAvailableBucketsAction`). Legacy active tenants without a `tenant_buckets`
+row remain operational and can receive a bucket retroactively from the `Storage
+Information` card on `/platform/tenants/[id]`.
 
 - Attaching an existing database requires the Database section in Manual. In
   Auto the section only states that a new database, user and password are

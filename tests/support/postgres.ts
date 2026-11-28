@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Client, type ClientConfig } from "pg";
 import { assertTestDatabaseName, TEST_DATABASE_SUFFIX } from "./database-name";
+import { cleanupScratchStorage } from "./storage";
 
 /** Exists in every PostgreSQL cluster; only used to issue CREATE / DROP DATABASE. */
 const MAINTENANCE_DATABASE = "postgres";
@@ -96,6 +97,8 @@ export async function clearTenantTables(db: Client): Promise<void> {
   if (!name.endsWith(TEST_DATABASE_SUFFIX)) {
     throw new Error("refusing to clear tables outside the test database");
   }
+  await cleanupScratchStorage(db);
+  await db.query("DELETE FROM tenant_buckets");
   await db.query("DELETE FROM tenant_provisioning_steps");
   await db.query("DELETE FROM tenant_provisioning_runs");
   await db.query("DELETE FROM tenant_domains");

@@ -20,6 +20,9 @@ import { getControlDb } from "../db/control";
 import type { TenantDatabase } from "../db/tenant";
 import { checkSubdomainDns, type DnsResolver } from "../domains/dns";
 import { getEnv } from "../env";
+import { readSecret } from "../secrets";
+import { verifyTenantStorageIsolation } from "../storage/buckets";
+import { StorageProviderError } from "../storage/s3-client";
 import {
   adminLoginName,
   findDatabaseWith,
@@ -594,6 +597,58 @@ async function verify(ctx: StepContext): Promise<void> {
       "schema_mismatch",
       `The tenant database is not at the latest schema version (${latest}). Retry setup.`,
     );
+  }
+
+  await verifyStorageBucket(ctx.tenant.id);
+}
+
+/**
+ * Description: Verify the tenant's assigned storage bucket and IAM isolation, if present.
+ * Input: Tenant UUID.
+ * Output: Nothing; updates verifiedAt on success or records a safe failure message.
+ *   Tenants created before storage buckets existed (no active bucket row) are left untouched.
+ * Use case: verify step at the end of tenant provisioning.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-28
+ * Last modified: 2026-11-28
+ */
+async function verifyStorageBucket(tenantId: string): Promise<void> {
+  const control = getControlDb();
+  const bucket  = await control.tenantBucket.findFirst({
+    where: { tenantId, status: { not: "retired" } },
+    select: {
+      id: true,
+      bucketName: true,
+      accessKey: true,
+      policyName: true,
+      secretRef: true,
+    },
+  });
+  if (!bucket) return;
+
+  try {
+    const secretKey = await readSecret(bucket.secretRef, "tenant_storage_secret");
+    await verifyTenantStorageIsolation(
+      tenantId,
+      bucket.bucketName,
+      bucket.accessKey,
+      bucket.policyName,
+      secretKey,
+    );
+    await control.tenantBucket.update({
+      where: { id: bucket.id },
+      data: { status: "ready", verifiedAt: new Date(), lastError: null },
+    });
+  } catch (error) {
+    const message =
+      error instanceof StorageProviderError
+        ? error.safeMessage
+        : "The tenant storage bucket could not be verified. Retry setup.";
+    await control.tenantBucket.update({
+      where: { id: bucket.id },
+      data: { status: "failed", lastError: message.slice(0, 500) },
+    });
+    throw new ProvisioningError("internal", message, { cause: error, retryable: true });
   }
 }
 
