@@ -13,10 +13,12 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import type { SelectOptionsResult } from "@/components/shared/searchable-select";
 import type { PlatformPermissionKey } from "@/lib/authz/catalog";
 import { authorizePlatformAction } from "@/lib/authz/platform";
 import { clientIpFromForwardedFor } from "@/lib/platform-auth/rate-limit";
 import { describeError } from "@/lib/platform-auth/session";
+import { assignBucketToExistingTenant, listAvailableBuckets } from "@/lib/storage/buckets";
 import { MAX_PROFILE_IMAGE_BYTES } from "@/lib/storage/image";
 import { parseTenantCountPage, parseTenantCountSource } from "@/lib/tenants/rules";
 import {
@@ -32,6 +34,7 @@ import {
   testDatabaseConnection,
 } from "@/lib/tenants/service";
 import type {
+  AssignTenantBucketActionResult,
   ConnectionTestResult,
   CreateTenantActionState,
   ForbiddenFailure,
@@ -152,6 +155,16 @@ export async function createTenantAction(
     profileImage = { bytes: new Uint8Array(await file.arrayBuffer()) };
   }
 
+  const storageMode = field("storageMode");
+  const bucketName  = field("bucketName");
+  // Manual existing-bucket assignment requires the dedicated storage privilege on the backend.
+  if (storageMode === "manual") {
+    const storageAuth = await authorizeActor("platform.tenants.storage");
+    if (!storageAuth.ok) {
+      return { status: "error", formError: storageAuth.error, fieldErrors: {} };
+    }
+  }
+
   const result = await createTenant(
     {
       fullName: field("fullName"),
@@ -170,6 +183,8 @@ export async function createTenantAction(
       databaseCredentialMode: field("databaseCredentialMode"),
       subdomainMode: field("subdomainMode"),
       databaseMode: field("databaseMode"),
+      storageMode,
+      bucketName,
       profileImage,
     },
     actor,
@@ -195,9 +210,83 @@ export async function createTenantAction(
   // Setup runs after the response is sent; the details page polls its progress.
   after(() => startProvisioning(tenantId, actor));
   revalidatePath(TENANTS_PATH);
-  return result.generatedMasterPassword
-    ? { status: "created", tenantId, generatedMasterPassword: result.generatedMasterPassword }
-    : { status: "created", tenantId };
+  return {
+    status: "created",
+    tenantId,
+    bucketName: result.bucketName,
+    storageMode: result.storageMode,
+    ...(result.generatedMasterPassword
+      ? { generatedMasterPassword: result.generatedMasterPassword }
+      : {}),
+  };
+}
+
+/**
+ * Description: Load one server-searched page of eligible unassigned MinIO buckets.
+ * Input: Untrusted search query string and 1-based page number.
+ * Output: SearchableSelect options (unmapped, untagged buckets) or a safe error.
+ *   Requires platform.tenants.storage.
+ * Use case: Manual bucket selection dropdown in Create tenant and Assign bucket dialog.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-28
+ * Last modified: 2026-11-28
+ */
+export async function listAvailableBucketsAction(
+  search: unknown,
+  page: unknown,
+): Promise<SelectOptionsResult> {
+  const authorization = await authorizeActor("platform.tenants.storage");
+  if (!authorization.ok) return { ok: false, error: authorization.error };
+
+  const query = typeof search === "string" ? search.trim().slice(0, 63) : "";
+  const parsedPage =
+    typeof page === "number" && Number.isInteger(page) && page >= 1 ? page : 1;
+
+  const result = await listAvailableBuckets({ search: query, page: parsedPage, pageSize: 20 });
+  if (!result.ok) return { ok: false, error: result.message };
+
+  return {
+    ok: true,
+    options: result.buckets.map((bucket) => ({
+      value: bucket.name,
+      label: bucket.name,
+      description: bucket.isEmpty
+        ? "Untagged · Empty bucket"
+        : "Untagged · Contains existing objects",
+      meta: bucket.isEmpty ? "Empty" : "Non-empty",
+    })),
+    page: result.page,
+    pageCount: result.pageCount,
+  };
+}
+
+/**
+ * Description: Assign a dedicated storage bucket to an existing tenant that has none.
+ * Input: Untrusted tenantId, storageMode ("auto" | "manual") and optional bucketName.
+ * Output: Assigned bucket summary or a safe refusal/validation error.
+ *   Requires platform.tenants.storage.
+ * Use case: Tenant details page ("Assign storage bucket" dialog).
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-28
+ * Last modified: 2026-11-28
+ */
+export async function assignTenantBucketAction(
+  tenantId: unknown,
+  storageMode: unknown,
+  bucketName: unknown,
+): Promise<AssignTenantBucketActionResult> {
+  const authorization = await authorizeActor("platform.tenants.storage");
+  if (!authorization.ok) return forbidden(authorization.error);
+
+  const id     = text(tenantId);
+  const result = await assignBucketToExistingTenant(
+    id,
+    text(storageMode),
+    text(bucketName),
+    authorization.actor,
+  );
+  if (result.ok) revalidateTenant(id);
+  return result;
 }
 
 /**

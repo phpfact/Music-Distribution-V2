@@ -30,6 +30,8 @@ import {
   TenantFlashProvider,
 } from "../_components/tenant-flash";
 import {
+  BUCKET_MODE_LABELS,
+  BUCKET_STATUS_LABELS,
   DATABASE_MODE_LABELS,
   HISTORY_LABELS,
   isSetupInProgress,
@@ -39,6 +41,7 @@ import {
 } from "../details";
 import { formatDate, formatDateTime, tenantSiteUrl } from "../format";
 import { tenantNoticeMessage, TENANTS_PATH } from "../list-query";
+import { AssignStorageBucket } from "./_components/assign-storage-bucket";
 import { AutoRefresh } from "./_components/auto-refresh";
 import { DatabasePassword } from "./_components/database-password";
 import { DomainCheck } from "./_components/domain-check";
@@ -56,6 +59,7 @@ const SECTIONS = {
   login:    { id: "tenant-login-information", title: "Login Information", icon: "key-round" },
   database: { id: "tenant-database-information", title: "Database Information", icon: "database" },
   domains:  { id: "tenant-domain-information", title: "Domain Information", icon: "globe" },
+  storage:  { id: "tenant-storage-information", title: "Storage Information", icon: "hard-drive" },
   modules:  { id: "tenant-module-access", title: "Module Access", icon: "layout-grid" },
   history:  { id: "tenant-status-history", title: "Status History", icon: "clock" },
 } as const satisfies Record<string, { id: string; title: string; icon: IconName }>;
@@ -70,6 +74,8 @@ type TenantPagePermissions = {
   provision: boolean;
   /** platform.tenants.credentials: Reset master password, rotate/update the database password. */
   credentials: boolean;
+  /** platform.tenants.storage: Assign a storage bucket / select an existing bucket. */
+  storage: boolean;
   /** platform.tenant_registrations.view: the Registrations link. */
   registrations: boolean;
   /** platform.tenant_modules.manage: the switches of the Module access section. */
@@ -145,6 +151,7 @@ export default async function TenantDetailsPage({
     suspend: access.can("platform.tenants.suspend"),
     provision: access.can("platform.tenants.provision"),
     credentials: access.can("platform.tenants.credentials"),
+    storage: access.can("platform.tenants.storage"),
     registrations: access.can("platform.tenant_registrations.view"),
     modules: access.can("platform.tenant_modules.manage"),
   };
@@ -256,6 +263,8 @@ export default async function TenantDetailsPage({
             <DatabaseCard tenant={tenant} canManageCredentials={can.credentials} />
             <DomainsCard tenant={tenant} siteRequest={siteRequest} canCheck={can.edit} />
           </div>
+
+          <StorageCard tenant={tenant} canManageStorage={can.storage} />
 
           <ModulesCard tenantId={tenant.id} modules={modules} canManage={can.modules} />
 
@@ -916,12 +925,122 @@ function RecordValue({ label, value }: { label: string; value: string }) {
   );
 }
 
+const STORAGE_TONES = {
+  provisioning: "warning",
+  ready: "success",
+  failed: "danger",
+  retired: "neutral",
+} as const;
+
+/**
+ * Description: Render the Storage Information section.
+ * Input: The tenant and whether the owner holds platform.tenants.storage.
+ * Output: Assigned bucket, mode, verification status, IAM identity and, for
+ *   legacy tenants without a bucket yet, the Assign storage bucket action.
+ * Use case: The tenant details page.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-28
+ * Last modified: 2026-11-28
+ */
+function StorageCard({
+  tenant,
+  canManageStorage,
+}: {
+  tenant: TenantDetails;
+  canManageStorage: boolean;
+}) {
+  const { storage } = tenant;
+  const canAssign =
+    storage === null && canManageStorage && tenant.status !== "provisioning";
+
+  return (
+    <DetailCard
+      id={SECTIONS.storage.id}
+      title={SECTIONS.storage.title}
+      icon={SECTIONS.storage.icon}
+      actions={
+        canAssign ? (
+          <AssignStorageBucket tenantId={tenant.id} tenantName={tenant.name} />
+        ) : undefined
+      }
+    >
+      {storage === null ? (
+        <EmptyState
+          size="sm"
+          icon="hard-drive"
+          title="No storage bucket assigned"
+          description="This tenant does not have a dedicated MinIO storage bucket yet."
+          action={
+            canAssign ? (
+              <AssignStorageBucket
+                tenantId={tenant.id}
+                tenantName={tenant.name}
+                variant="default"
+              />
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          <DetailList>
+            <DetailRow label="Assignment mode">
+              {BUCKET_MODE_LABELS[storage.assignmentMode]}
+            </DetailRow>
+            <DetailRow label="Bucket">
+              <SensitiveValue
+                value={storage.bucketName}
+                noun="storage bucket"
+                copyLabel="Copy storage bucket"
+              />
+            </DetailRow>
+            <DetailRow label="Status">
+              <ToneBadge tone={STORAGE_TONES[storage.status]}>
+                {BUCKET_STATUS_LABELS[storage.status]}
+              </ToneBadge>
+            </DetailRow>
+            <DetailRow label="IAM access key">
+              <SensitiveValue
+                value={storage.accessKey}
+                noun="storage access key"
+                copyLabel="Copy storage access key"
+              />
+            </DetailRow>
+            <DetailRow label="IAM policy">
+              <span className="font-mono text-xs break-all text-fg-muted">
+                {storage.policyName}
+              </span>
+            </DetailRow>
+            <DetailRow label="Verified">
+              {storage.verifiedAt ? (
+                formatDateTime(storage.verifiedAt)
+              ) : (
+                <Missing>Not verified yet</Missing>
+              )}
+            </DetailRow>
+          </DetailList>
+
+          {storage.lastError ? (
+            <Notice variant="error">{storage.lastError}</Notice>
+          ) : null}
+
+          <Note>
+            Tenant file operations are restricted exclusively to this bucket using
+            a dedicated per-tenant IAM identity (secret stored encrypted).
+          </Note>
+        </>
+      )}
+    </DetailCard>
+  );
+}
+
 const HISTORY_ICONS: Record<keyof typeof HISTORY_LABELS, IconName> = {
   "tenant.created": "plus",
   "tenant.provisioned": "circle-check",
   "tenant.provisioning_failed": "circle-x",
   "tenant.suspended": "ban",
   "tenant.reactivated": "rotate-ccw",
+  "tenant.bucket_created": "hard-drive",
+  "tenant.bucket_assigned": "hard-drive",
 };
 
 /**

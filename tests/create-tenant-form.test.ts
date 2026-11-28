@@ -9,6 +9,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PreviewValues } from "@/app/platform/(console)/tenants/action-types";
 import {
+  anySectionAuto,
   buildCreateFormData,
   checkProfileImageFile,
   clearPasswords,
@@ -73,7 +74,7 @@ function manualForm(): FormValues {
   const values = filled(initialFormValues(PORT));
   return {
     ...values,
-    modes: { login: "manual", database: "manual", domain: "manual" },
+    modes: { login: "manual", database: "manual", storage: "manual", domain: "manual" },
     manual: {
       username: "acme",
       subdomain: "acme",
@@ -83,6 +84,7 @@ function manualForm(): FormValues {
       databaseUser: "acme_app",
       databasePassword: DB_PASSWORD,
       databasePort: "5432",
+      bucketName: "acme-existing-bucket",
     },
   };
 }
@@ -98,13 +100,19 @@ afterEach(() => {
 describe("initialFormValues", () => {
   it("starts every section on Auto-Generate with nothing generated and the default port for Manual", () => {
     const values = initialFormValues(PORT);
-    expect(values.modes).toEqual({ login: "auto", database: "auto", domain: "auto" });
-    expect(values.prefilledFromPreview).toEqual({ login: false, database: false, domain: false });
+    expect(values.modes).toEqual({ login: "auto", database: "auto", storage: "auto", domain: "auto" });
+    expect(values.prefilledFromPreview).toEqual({
+      login: false,
+      database: false,
+      storage: false,
+      domain: false,
+    });
     expect(values.generated).toBeNull();
     expect(values.manual.databaseMode).toBe("provisioned");
     expect(values.manual.databasePort).toBe("5432");
     expect(values.manual.masterPassword).toBe("");
     expect(values.manual.databasePassword).toBe("");
+    expect(values.manual.bucketName).toBe("");
   });
 });
 
@@ -117,14 +125,19 @@ describe("switchSectionMode", () => {
     };
     const { values, prefilled } = switchSectionMode(typed, "database", "manual");
 
-    expect(values.modes).toEqual({ login: "auto", database: "manual", domain: "auto" });
+    expect(values.modes).toEqual({ login: "auto", database: "manual", storage: "auto", domain: "auto" });
     expect(values.manual.databaseName).toBe("my_own_db");
     expect(values.manual.databaseUser).toBe(PREVIEW.databaseUser);
     // Other sections' drafts are untouched.
     expect(values.manual.username).toBe("");
     expect(values.manual.subdomain).toBe("");
     expect(prefilled).toEqual(["databaseUser"]);
-    expect(values.prefilledFromPreview).toEqual({ login: false, database: true, domain: false });
+    expect(values.prefilledFromPreview).toEqual({
+      login: false,
+      database: true,
+      storage: false,
+      domain: false,
+    });
   });
 
   it("prefills the login and domain sections from the preview on their own switches", () => {
@@ -169,11 +182,20 @@ describe("switchSectionMode", () => {
   it("restores every typed manual value after a round trip through Auto-Generate", () => {
     const typed = withPreview(manualForm());
     let values = typed;
-    for (const section of ["login", "database", "domain"] as const) {
+    for (const section of ["login", "database", "storage", "domain"] as const) {
       values = switchSectionMode(switchSectionMode(values, section, "auto").values, section, "manual").values;
     }
     expect(values.manual).toEqual(typed.manual);
     expect(values.shared).toEqual(typed.shared);
+  });
+
+  it("does not trigger preview dependency when only storage is on Automatic", () => {
+    const values: FormValues = {
+      ...initialFormValues(PORT),
+      modes: { login: "manual", database: "manual", storage: "auto", domain: "manual" },
+    };
+    expect(anySectionAuto(values)).toBe(false);
+    expect(anySectionAuto({ ...values, modes: { ...values.modes, domain: "auto" } })).toBe(true);
   });
 
   it("keeps the shared fields whatever the switches say", () => {
@@ -198,7 +220,10 @@ describe("effectiveDatabaseMode", () => {
     );
     // The other sections' switches do not matter.
     expect(
-      effectiveDatabaseMode({ ...existing, modes: { login: "auto", database: "manual", domain: "auto" } }),
+      effectiveDatabaseMode({
+        ...existing,
+        modes: { login: "auto", database: "manual", storage: "auto", domain: "auto" },
+      }),
     ).toBe("existing");
   });
 });
@@ -207,7 +232,7 @@ describe("currentIdentifiers", () => {
   it("takes each identifier from its own section's source", () => {
     const values: FormValues = {
       ...withPreview(manualForm()),
-      modes: { login: "auto", database: "manual", domain: "auto" },
+      modes: { login: "auto", database: "manual", storage: "auto", domain: "auto" },
     };
     expect(currentIdentifiers(values)).toEqual({
       username: PREVIEW.username,
@@ -228,7 +253,10 @@ describe("generatedSummary", () => {
       databaseUser: PREVIEW.databaseUser,
     });
 
-    const mixed: FormValues = { ...withPreview(manualForm()), modes: { login: "manual", database: "auto", domain: "manual" } };
+    const mixed: FormValues = {
+      ...withPreview(manualForm()),
+      modes: { login: "manual", database: "auto", storage: "auto", domain: "manual" },
+    };
     expect(generatedSummary(mixed, "example.com")).toEqual({
       databaseName: PREVIEW.databaseName,
       databaseUser: PREVIEW.databaseUser,
@@ -262,6 +290,7 @@ describe("buildCreateFormData", () => {
     expect(data).toEqual({
       loginMode: "manual",
       databaseCredentialMode: "manual",
+      storageMode: "manual",
       subdomainMode: "manual",
       databaseMode: "provisioned",
       fullName: "Acme Music",
@@ -275,6 +304,7 @@ describe("buildCreateFormData", () => {
       masterPassword: MASTER,
       databasePassword: DB_PASSWORD,
       databasePort: "5432",
+      bucketName: "acme-existing-bucket",
     });
   });
 
@@ -304,13 +334,15 @@ describe("buildCreateFormData", () => {
   it("mixes sources per section: generated login, typed database, generated subdomain", () => {
     const values: FormValues = {
       ...withPreview(manualForm()),
-      modes: { login: "auto", database: "manual", domain: "auto" },
+      modes: { login: "auto", database: "manual", storage: "auto", domain: "auto" },
     };
     const data = buildCreateFormData(values, null);
 
     expect(data.get("loginMode")).toBe("auto");
     expect(data.get("databaseCredentialMode")).toBe("manual");
+    expect(data.get("storageMode")).toBe("auto");
     expect(data.get("subdomainMode")).toBe("auto");
+    expect(data.has("bucketName")).toBe(false);
     expect(data.get("username")).toBe(PREVIEW.username);
     expect(data.get("subdomain")).toBe(PREVIEW.subdomain);
     expect(data.get("databaseName")).toBe("acme_db");
@@ -320,10 +352,17 @@ describe("buildCreateFormData", () => {
     expect(data.get("databasePort")).toBe("5432");
   });
 
+  it("sends bucketName only when storage is on Manual", () => {
+    const manual = manualForm();
+    const manualData = buildCreateFormData(manual, null);
+    expect(manualData.get("storageMode")).toBe("manual");
+    expect(manualData.get("bucketName")).toBe("acme-existing-bucket");
+  });
+
   it("sends the master password only with the login on Manual", () => {
     const values: FormValues = {
       ...withPreview(manualForm()),
-      modes: { login: "manual", database: "auto", domain: "auto" },
+      modes: { login: "manual", database: "auto", storage: "auto", domain: "auto" },
     };
     const data = buildCreateFormData(values, null);
     expect(data.get("masterPassword")).toBe(MASTER);
@@ -357,11 +396,15 @@ describe("validateForm", () => {
 
   it("reports every missing required field at once", () => {
     const errors = validateForm(
-      { ...initialFormValues(PORT), modes: { login: "manual", database: "manual", domain: "manual" } },
+      {
+        ...initialFormValues(PORT),
+        modes: { login: "manual", database: "manual", storage: "manual", domain: "manual" },
+      },
       CTX,
     );
     expect(Object.keys(errors).sort()).toEqual(
       [
+        "bucketName",
         "databaseName",
         "databasePassword",
         "databaseUser",
@@ -372,6 +415,26 @@ describe("validateForm", () => {
         "username",
       ].sort(),
     );
+  });
+
+  it("validates bucketName only when storage is on Manual and rejects reserved buckets", () => {
+    const autoStorage: FormValues = {
+      ...withPreview(filled(initialFormValues(PORT))),
+      modes: { login: "auto", database: "auto", storage: "auto", domain: "auto" },
+    };
+    expect(validateField("bucketName", autoStorage, CTX)).toBeUndefined();
+
+    const manualEmpty: FormValues = {
+      ...autoStorage,
+      modes: { ...autoStorage.modes, storage: "manual" },
+    };
+    expect(validateField("bucketName", manualEmpty, CTX)).toMatch(/Select an existing/i);
+
+    const reserved: FormValues = {
+      ...manualEmpty,
+      manual: { ...manualEmpty.manual, bucketName: "md-platform" },
+    };
+    expect(validateField("bucketName", reserved, CTX)).toMatch(/System storage buckets/);
   });
 
   it("with every section on Auto only asks for the preview (once per section), never for passwords", () => {
@@ -386,7 +449,10 @@ describe("validateForm", () => {
 
   it("validates only the Manual sections' typed values in a mixed form", () => {
     const named = withPreview(filled(initialFormValues(PORT)));
-    const mixed: FormValues = { ...named, modes: { login: "auto", database: "manual", domain: "auto" } };
+    const mixed: FormValues = {
+      ...named,
+      modes: { login: "auto", database: "manual", storage: "auto", domain: "auto" },
+    };
     // The database section is on Manual with nothing typed: only its fields are reported.
     expect(Object.keys(validateForm(mixed, CTX)).sort()).toEqual(
       ["databaseName", "databasePassword", "databaseUser"].sort(),
@@ -499,6 +565,8 @@ describe("summarizeErrors", () => {
   it("puts each section's switch in that section", () => {
     expect(sectionOfField("loginMode")).toBe("login");
     expect(sectionOfField("databaseCredentialMode")).toBe("database");
+    expect(sectionOfField("storageMode")).toBe("storage");
+    expect(sectionOfField("bucketName")).toBe("storage");
     expect(sectionOfField("subdomainMode")).toBe("domain");
   });
 
@@ -519,6 +587,17 @@ describe("errors and passwords after a result", () => {
       username: "c",
       masterPassword: "d",
       subdomain: "f",
+    });
+    expect(
+      errorsAfterModeSwitch({ ...errors, bucketName: "h", customDomain: "g" }, "storage"),
+    ).toEqual({
+      fullName: "a",
+      email: "b",
+      username: "c",
+      masterPassword: "d",
+      databasePort: "e",
+      subdomain: "f",
+      customDomain: "g",
     });
     expect(errorsAfterModeSwitch({ ...errors, customDomain: "g" }, "domain")).toEqual({
       fullName: "a",

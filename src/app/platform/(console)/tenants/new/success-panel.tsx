@@ -21,6 +21,8 @@ type SuccessPanelProps = {
    * them, so this is where the owner first sees them.
    */
   generated: GeneratedSummary;
+  bucketName?: string;
+  storageMode?: "automatic" | "manual";
   onCreateAnother: () => void;
 };
 
@@ -91,12 +93,21 @@ export function SuccessPanel({
   tenantId,
   generatedMasterPassword,
   generated,
+  bucketName,
+  storageMode,
   onCreateAnother,
 }: SuccessPanelProps) {
   const router     = useRouter();
   const titleId    = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const rows       = generatedRows(generated);
+  const baseRows   = generatedRows(generated);
+  const rows: GeneratedRow[] =
+    bucketName && storageMode === "automatic"
+      ? [
+          ...baseRows,
+          { label: "Storage bucket", value: bucketName, noun: "storage bucket" },
+        ]
+      : baseRows;
   // The leave action waiting for "I have copied it" (only with a generated password).
   const [pendingLeave, setPendingLeave] = useState<LeaveTarget | null>(null);
   const tenantHref = `/platform/tenants/${tenantId}`;
@@ -157,8 +168,8 @@ export function SuccessPanel({
                 Tenant created
               </h2>
               <p className="mt-1 text-sm text-fg-muted">
-                Setup runs in the background: database, schema, admin account
-                and domain.
+                Storage bucket is assigned. Remaining setup runs in the
+                background: database, schema, admin account and domain.
               </p>
             </div>
           </div>
@@ -186,6 +197,28 @@ export function SuccessPanel({
                     </dd>
                   </div>
                 ))}
+              </dl>
+            </div>
+          ) : null}
+
+          {bucketName && storageMode === "manual" ? (
+            <div className="rounded-lg border border-line">
+              <p className="border-b border-line bg-surface-2 px-4 py-2.5 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+                Assigned storage bucket
+              </p>
+              <dl className="divide-y divide-line">
+                <div className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
+                  <dt className="text-sm text-fg-muted sm:w-36 sm:shrink-0">
+                    Storage bucket
+                  </dt>
+                  <dd className="min-w-0 flex-1">
+                    <SensitiveValue
+                      value={bucketName}
+                      noun="storage bucket"
+                      copyLabel="Copy storage bucket"
+                    />
+                  </dd>
+                </div>
               </dl>
             </div>
           ) : null}

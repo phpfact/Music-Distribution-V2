@@ -17,6 +17,7 @@ import { scramSha256Verifier } from "@/lib/provisioning/scram";
 import { createSecret } from "@/lib/secrets";
 import { TEST_DATABASE_SUFFIX } from "./database-name";
 import { connectTo } from "./postgres";
+import { cleanupScratchStorage } from "./storage";
 
 const TEST_NAME_PATTERN = /^t_test_[a-z0-9_]+$/;
 const LOWER_ALNUM = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -312,6 +313,7 @@ export class TenantResources {
       );
       await this.admin.query(`DROP ROLE IF EXISTS ${escapeIdentifier(name)}`);
     }
+    await cleanupScratchStorage(this.control);
     this.databases.clear();
     this.roles.clear();
     return { databases, roles };

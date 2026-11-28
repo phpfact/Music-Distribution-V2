@@ -39,11 +39,29 @@ export const HISTORY_LABELS: Readonly<Record<TenantHistoryAction, string>> = {
   "tenant.provisioning_failed": "Setup failed",
   "tenant.suspended": "Suspended",
   "tenant.reactivated": "Reactivated",
+  "tenant.bucket_created": "Storage bucket created",
+  "tenant.bucket_assigned": "Storage bucket assigned",
 };
 
 export const DATABASE_MODE_LABELS: Readonly<Record<TenantDetails["database"]["mode"], string>> = {
   provisioned: "New database, created by the platform",
   existing: "Existing database",
+};
+
+export const BUCKET_MODE_LABELS: Readonly<
+  Record<NonNullable<TenantDetails["storage"]>["assignmentMode"], string>
+> = {
+  automatic: "Automatic, created by the platform",
+  manual: "Manual, existing bucket assigned",
+};
+
+export const BUCKET_STATUS_LABELS: Readonly<
+  Record<NonNullable<TenantDetails["storage"]>["status"], string>
+> = {
+  provisioning: "Provisioning",
+  ready: "Ready",
+  failed: "Verification failed",
+  retired: "Retired",
 };
 
 export const SCHEMA_STATUS_LABELS: Readonly<

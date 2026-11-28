@@ -11,7 +11,7 @@ import { UUID_PATTERN } from "@/lib/uuid";
  * must never return it from a service, log it, put it in an error message, a
  * URL, browser storage or an audit row. Other tables keep only the id.
  */
-export type SecretPurpose = "tenant_database_password";
+export type SecretPurpose = "tenant_database_password" | "tenant_storage_secret";
 
 /** The application's client or an interactive transaction on it. */
 type SecretsDb = Pick<ControlDb, "secret">;

@@ -19,6 +19,10 @@ export type AuditAction =
   | "tenant.database_password_rotated"
   | "tenant.database_password_updated"
   | "tenant.domain_verified"
+  | "tenant.bucket_created"
+  | "tenant.bucket_assigned"
+  | "tenant.bucket_verified"
+  | "tenant.bucket_verification_failed"
   | "appearance.applied"
   | "appearance.reset"
   // Tenant portal (.vibe/memory/customer-registration.md, workspace-appearance.md)

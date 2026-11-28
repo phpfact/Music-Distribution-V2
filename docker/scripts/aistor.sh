@@ -17,6 +17,7 @@ env_file=${ENV_FILE:-.env}
 
 # Defaults, identical to the ones in docker/compose.yaml and .env.example.
 readonly DEFAULT_LICENSE_FILE="../minio/minio.license"
+readonly DEFAULT_PROVISIONER_ACCESS_KEY="md-provisioner"
 readonly DEFAULT_PLATFORM_ACCESS_KEY="md-platform"
 readonly DEFAULT_BACKUP_ACCESS_KEY="md-backup"
 readonly AISTOR_IMAGE_NAME="quay.io/minio/aistor/minio"
@@ -84,14 +85,14 @@ run_admin() {
 # Last modified: 2026-10-17
 cmd_config_check() {
   local -a problems=() warnings=()
-  local name value minimum root_user platform_key backup_key license mode images
+  local name value minimum root_user provisioner_key platform_key backup_key license mode images
   local production=no
   # Byte-wise character classes for the checks below (bash applies it at once).
   local LC_ALL=C
   [ "${MODE:-dev}" = "prod" ] && production=yes
 
   # 1. Root credentials and service secrets.
-  for name in MINIO_ROOT_USER MINIO_ROOT_PASSWORD AISTOR_PLATFORM_SECRET_KEY AISTOR_BACKUP_SECRET_KEY; do
+  for name in MINIO_ROOT_USER MINIO_ROOT_PASSWORD AISTOR_PROVISIONER_SECRET_KEY AISTOR_PLATFORM_SECRET_KEY AISTOR_BACKUP_SECRET_KEY; do
     value=$(setting "$name")
     if [ -z "$value" ]; then
       problems+=("$name is not set in $env_file (see .env.example and README, \"MinIO AIStor\")")
@@ -120,17 +121,21 @@ cmd_config_check() {
 
   # 2. Service identity names: valid, and all different from each other and root.
   root_user=$(setting MINIO_ROOT_USER)
+  provisioner_key=$(setting AISTOR_PROVISIONER_ACCESS_KEY "$DEFAULT_PROVISIONER_ACCESS_KEY")
   platform_key=$(setting AISTOR_PLATFORM_ACCESS_KEY "$DEFAULT_PLATFORM_ACCESS_KEY")
   backup_key=$(setting AISTOR_BACKUP_ACCESS_KEY "$DEFAULT_BACKUP_ACCESS_KEY")
-  for name in AISTOR_PLATFORM_ACCESS_KEY AISTOR_BACKUP_ACCESS_KEY; do
-    value=$platform_key
-    [ "$name" = "AISTOR_BACKUP_ACCESS_KEY" ] && value=$backup_key
+  for name in AISTOR_PROVISIONER_ACCESS_KEY AISTOR_PLATFORM_ACCESS_KEY AISTOR_BACKUP_ACCESS_KEY; do
+    case "$name" in
+      AISTOR_PROVISIONER_ACCESS_KEY) value=$provisioner_key ;;
+      AISTOR_PLATFORM_ACCESS_KEY)    value=$platform_key ;;
+      AISTOR_BACKUP_ACCESS_KEY)      value=$backup_key ;;
+    esac
     if ! [[ $value =~ ^[A-Za-z0-9._-]{3,64}$ ]]; then
       problems+=("$name must be 3 to 64 characters: letters, digits, dot, underscore, hyphen")
     fi
   done
-  if [ "$platform_key" = "$backup_key" ] || [ "$platform_key" = "$root_user" ] || [ "$backup_key" = "$root_user" ]; then
-    problems+=("MINIO_ROOT_USER, AISTOR_PLATFORM_ACCESS_KEY and AISTOR_BACKUP_ACCESS_KEY must all be different")
+  if [ "$provisioner_key" = "$platform_key" ] || [ "$provisioner_key" = "$backup_key" ] || [ "$provisioner_key" = "$root_user" ] || [ "$platform_key" = "$backup_key" ] || [ "$platform_key" = "$root_user" ] || [ "$backup_key" = "$root_user" ]; then
+    problems+=("MINIO_ROOT_USER, AISTOR_PROVISIONER_ACCESS_KEY, AISTOR_PLATFORM_ACCESS_KEY and AISTOR_BACKUP_ACCESS_KEY must all be different")
   fi
 
   # 3. License file: present, non-empty, readable. Its contents are never read here.

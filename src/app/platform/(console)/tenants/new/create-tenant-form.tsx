@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { SearchableSelect } from "@/components/shared/searchable-select";
 import {
   CUSTOM_DOMAIN_MAX_LENGTH,
   SUBDOMAIN_LABEL_MAX_LENGTH,
@@ -51,6 +52,7 @@ import { ToneBadge } from "../../_components/status-badge";
 import { FOCUS_RING } from "../../_components/styles";
 import {
   createTenantAction,
+  listAvailableBucketsAction,
   previewTenantValuesAction,
   testDatabaseConnectionAction,
 } from "../actions";
@@ -138,6 +140,7 @@ const NO_IMAGE: ImageState = { file: null, url: null, error: null };
 const NO_PREFILL_NOTES: Record<ModeSection, boolean> = {
   login: false,
   database: false,
+  storage: false,
   domain: false,
 };
 
@@ -145,6 +148,7 @@ const NO_PREFILL_NOTES: Record<ModeSection, boolean> = {
 const SWITCH_LABELS: Record<ModeSection, string> = {
   login: "How the admin login is set",
   database: "How the database is set",
+  storage: "How the storage bucket is assigned",
   domain: "How the subdomain is set",
 };
 
@@ -226,6 +230,10 @@ type CreateTenantFormProps = {
    * POSTGRES_HOST, shown read-only: every tenant database lives on that server.
    */
   hostLabel: string;
+  /**
+   * Whether the signed-in owner holds platform.tenants.storage and may pick an existing bucket.
+   */
+  canManualBucketAssignment?: boolean;
 };
 
 /**
@@ -268,6 +276,7 @@ function CreateTenantFormBody({
   baseDomain,
   defaultPort,
   hostLabel,
+  canManualBucketAssignment = true,
   focusOnMount,
   onReset,
 }: BodyProps) {
@@ -334,6 +343,7 @@ function CreateTenantFormBody({
   const ctx            = { baseDomain, defaultPort, imageError: image.error };
   const loginManual    = values.modes.login === "manual";
   const databaseManual = values.modes.database === "manual";
+  const storageManual  = canManualBucketAssignment && values.modes.storage === "manual";
   const domainManual   = values.modes.domain === "manual";
   const anyAuto        = anySectionAuto(values);
   const databaseMode   = effectiveDatabaseMode(values);
@@ -758,7 +768,10 @@ function CreateTenantFormBody({
     event.preventDefault();
     if (pending || submitting.current) return;
 
-    const found = validateForm(values, ctx);
+    const submissionValues = canManualBucketAssignment
+      ? values
+      : { ...values, modes: { ...values.modes, storage: "auto" as const } };
+    const found = validateForm(submissionValues, ctx);
     if (Object.keys(found).length > 0) {
       setClientErrors(found);
       setSummary({ visible: true, formError: null });
@@ -771,8 +784,8 @@ function CreateTenantFormBody({
     setSummary({ visible: false, formError: null });
     submitting.current = true;
     // Exactly what the Auto sections send now, for the success panel.
-    setSubmittedGenerated(generatedSummary(values, baseDomain));
-    const formData = buildCreateFormData(values, image.file);
+    setSubmittedGenerated(generatedSummary(submissionValues, baseDomain));
+    const formData = buildCreateFormData(submissionValues, image.file);
     startTransition(() => dispatch(formData));
   }
 
@@ -824,6 +837,8 @@ function CreateTenantFormBody({
         tenantId={state.tenantId}
         generatedMasterPassword={state.generatedMasterPassword}
         generated={submittedGenerated}
+        bucketName={state.bucketName}
+        storageMode={state.storageMode}
         onCreateAnother={onReset}
       />
     );
@@ -976,6 +991,8 @@ function CreateTenantFormBody({
   }
 
   const imageError         = image.error ?? errors.profileImage;
+  const bucketNameId       = fid("bucketName");
+  const bucketNameError    = errors.bucketName;
   const subdomainId        = fid("subdomain");
   const subdomainSuffixId  = fid("subdomain-suffix");
   const subdomainError     = errors.subdomain;
@@ -1519,7 +1536,106 @@ function CreateTenantFormBody({
           )}
         </FormSection>
 
-        {/* 4. Domain Information */}
+        {/* 4. Storage Information */}
+        <FormSection
+          id={SECTION_ANCHORS.storage}
+          icon="hard-drive"
+          title={SECTION_TITLES.storage}
+          description="Each tenant gets one isolated MinIO S3 storage bucket and dedicated IAM credentials."
+          action={
+            canManualBucketAssignment ? (
+              <ModeSwitch
+                id={fid(SECTION_MODE_FIELD.storage)}
+                value={values.modes.storage}
+                onChange={(next) => changeSectionMode("storage", next)}
+                label={SWITCH_LABELS.storage}
+                describedBy={switchDescribedBy("storage")}
+                autoLabel="Automatic"
+                manualLabel="Manual"
+              />
+            ) : undefined
+          }
+        >
+          {storageManual ? (
+            <>
+              {manualIntro("storage")}
+              <Field
+                label="Existing available bucket"
+                htmlFor={bucketNameId}
+                required
+                error={bucketNameError}
+                hint="Only unassigned, untagged existing buckets are eligible. Selecting one attaches it exclusively to this tenant."
+              >
+                <SearchableSelect
+                  id={bucketNameId}
+                  options={
+                    values.manual.bucketName
+                      ? [{ value: values.manual.bucketName, label: values.manual.bucketName }]
+                      : []
+                  }
+                  loadOptions={listAvailableBucketsAction}
+                  value={values.manual.bucketName}
+                  onValueChange={(next) => {
+                    setManual("bucketName", next);
+                    const nextValues = {
+                      ...values,
+                      manual: { ...values.manual, bucketName: next },
+                    };
+                    const error = validateField("bucketName", nextValues, ctx);
+                    setClientErrors((current) => {
+                      const updated = { ...current };
+                      if (error) updated.bucketName = error;
+                      else delete updated.bucketName;
+                      return updated;
+                    });
+                  }}
+                  onBlur={() => validateOnBlur("bucketName")}
+                  placeholder="Select an existing bucket…"
+                  searchPlaceholder="Search buckets by name…"
+                  emptyText="No eligible unassigned buckets available. Switch to Automatic to create one."
+                  invalid={Boolean(bucketNameError)}
+                  required
+                  aria-describedby={describedBy(bucketNameId, {
+                    hint: true,
+                    error: bucketNameError,
+                  })["aria-describedby"]}
+                />
+              </Field>
+            </>
+          ) : (
+            <div className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
+              <div className="flex items-start gap-3">
+                <Icon name="wand" className="mt-0.5 size-4 shrink-0 text-primary" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-fg">
+                    A dedicated storage bucket will be created automatically
+                  </p>
+                  <p className="mt-1 text-sm text-fg-muted">
+                    When you create the tenant, the platform provisions a unique private MinIO bucket, tags ownership, and isolates tenant access with dedicated IAM credentials.
+                  </p>
+                  <p className="mt-2 flex items-center gap-1.5 text-xs text-fg-subtle">
+                    <Icon name="circle-check" className="size-3.5 text-success" />
+                    Ready. Automatic bucket creation and assignment is active (default).
+                  </p>
+                </div>
+              </div>
+
+              {hiddenErrors("storage").length > 0 ? (
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3">
+                  <ul className="flex min-w-0 flex-col gap-1 text-sm text-destructive">
+                    {hiddenErrors("storage").map((error) => (
+                      <li key={error.id} id={error.id}>
+                        {error.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </FormSection>
+
+        {/* 5. Domain Information */}
         <FormSection
           id={SECTION_ANCHORS.domain}
           icon="globe"

@@ -16,6 +16,7 @@ function source(overrides: Record<string, string | undefined> = {}): NodeJS.Proc
     REDIS_HOST: "redis",
     REDIS_PASSWORD: "vt-redis-password-0123456789",
     TENANT_SECRETS_KEY: SECRETS_KEY,
+    AISTOR_PROVISIONER_SECRET_KEY: "vt-aistor-provisioner-secret-0123456789",
     ...overrides,
   };
 }
@@ -112,6 +113,57 @@ describe("STORAGE_ROOT", () => {
   it.each(["storage", "./storage", "../storage"])("rejects the relative path %s", (value) => {
     expect(problemsOf(source({ STORAGE_ROOT: value }))).toStrictEqual([
       "STORAGE_ROOT must be an absolute path",
+    ]);
+  });
+});
+
+describe("AISTOR", () => {
+  it("reads default test configuration when AISTOR_PROVISIONER_SECRET_KEY is unset in test", () => {
+    expect(parseEnv(source({ AISTOR_PROVISIONER_SECRET_KEY: undefined })).aistor).toStrictEqual({
+      host: "127.0.0.1",
+      port: 9000,
+      useSsl: false,
+      provisionerAccessKey: "md-provisioner",
+      provisionerSecretKey: "",
+    });
+  });
+
+  it("requires a non-placeholder AISTOR_PROVISIONER_SECRET_KEY outside test and in production", () => {
+    expect(
+      problemsOf(source({ NODE_ENV: "development", AISTOR_PROVISIONER_SECRET_KEY: undefined })),
+    ).toStrictEqual(["AISTOR_PROVISIONER_SECRET_KEY is required but is not set"]);
+
+    const prodProblems = problemsOf(
+      source({
+        NODE_ENV: "production",
+        AISTOR_PROVISIONER_SECRET_KEY: "change-me-aistor-provisioner-secret",
+      }),
+    );
+    expect(prodProblems).toHaveLength(1);
+    expect(prodProblems[0]).toMatch(/^AISTOR_PROVISIONER_SECRET_KEY /);
+  });
+
+  it("accepts internal service names and IPv4 hosts for AISTOR_HOST and rejects schemes or ports", () => {
+    expect(
+      parseEnv(
+        source({
+          AISTOR_HOST: "aistor",
+          AISTOR_PORT: "9443",
+          AISTOR_USE_SSL: "true",
+          AISTOR_PROVISIONER_ACCESS_KEY: "md_prov_custom",
+          AISTOR_PROVISIONER_SECRET_KEY: "prov-secret-value-0123456789",
+        }),
+      ).aistor,
+    ).toStrictEqual({
+      host: "aistor",
+      port: 9443,
+      useSsl: true,
+      provisionerAccessKey: "md_prov_custom",
+      provisionerSecretKey: "prov-secret-value-0123456789",
+    });
+
+    expect(problemsOf(source({ AISTOR_HOST: "http://aistor:9000" }))).toStrictEqual([
+      "AISTOR_HOST must be a lower-case host name or IPv4 address (no scheme, port or path)",
     ]);
   });
 });

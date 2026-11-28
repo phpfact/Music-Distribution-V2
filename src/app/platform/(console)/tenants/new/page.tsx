@@ -15,6 +15,7 @@ const SECTION_ICONS: Readonly<Record<FormSectionId, IconName>> = {
   profile:  "user",
   login:    "key-round",
   database: "database",
+  storage:  "hard-drive",
   domain:   "globe",
 };
 
@@ -28,14 +29,14 @@ const MENU_ITEMS: readonly SecondaryMenuItem[] = FORM_SECTIONS.map((section) => 
 /**
  * Description: Render the protected create-tenant page.
  * Input: None (the session is checked and safe configuration is read on the server).
- * Output: The page header, the secondary menu (Personal, Login, Database and
+ * Output: The page header, the secondary menu (Personal, Login, Database, Storage and
  *   Domain Information) and the create form with the base domain, default
  *   port and database server it displays. Needs platform.tenants.create
  *   (otherwise the inline access-denied state, HTTP 200).
  * Use case: /platform/tenants/new — the owner creates a tenant.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-28
  */
 export default async function CreateTenantPage() {
   // Checked on the server on every request: session and CURRENT privileges.
@@ -44,6 +45,7 @@ export default async function CreateTenantPage() {
   // Only what the form displays reaches the browser: never the control-plane
   // database name or the admin login (the server rejects those names itself).
   const { postgres, platformBaseDomain } = getEnv();
+  const canManualBucketAssignment        = access.can("platform.tenants.storage");
 
   // `relative` contains the form's many sr-only (absolutely positioned) texts:
   // the console scrolls inside its own container, and without a positioned
@@ -56,7 +58,7 @@ export default async function CreateTenantPage() {
         backLabel="Tenants"
         eyebrow="Platform management"
         title="Create tenant"
-        description="Set up a new tenant with its own admin login, database and subdomain. Each section can generate its values for you or take what you type."
+        description="Set up a new tenant with its own admin login, database, storage bucket and subdomain. Each section can generate its values for you or take what you type."
       />
 
       {/* The menu hides itself once the form is replaced by the success panel. */}
@@ -65,6 +67,7 @@ export default async function CreateTenantPage() {
           baseDomain={platformBaseDomain}
           defaultPort={postgres.port}
           hostLabel={postgres.host}
+          canManualBucketAssignment={canManualBucketAssignment}
         />
       </SectionedLayout>
     </div>

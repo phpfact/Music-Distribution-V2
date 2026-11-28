@@ -7,9 +7,14 @@ import { Icon, type IconName } from "./icons";
 /** How a section's values are produced. */
 export type SwitchMode = "auto" | "manual";
 
-const OPTIONS: { value: SwitchMode; label: string; icon: IconName }[] = [
-  { value: "auto", label: "Auto-Generate", icon: "wand" },
-  { value: "manual", label: "Manual", icon: "pencil" },
+const DEFAULT_LABELS: Record<SwitchMode, string> = {
+  auto: "Auto-Generate",
+  manual: "Manual",
+};
+
+const OPTIONS: { value: SwitchMode; icon: IconName }[] = [
+  { value: "auto", icon: "wand" },
+  { value: "manual", icon: "pencil" },
 ];
 
 type ModeSwitchProps = {
@@ -25,6 +30,8 @@ type ModeSwitchProps = {
   /** Ids of hint or error text read out with the group. */
   describedBy?: string;
   disabled?: boolean;
+  autoLabel?: string;
+  manualLabel?: string;
 };
 
 /**
@@ -35,7 +42,7 @@ type ModeSwitchProps = {
  *   so every section decides on its own whether its values are generated or typed.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-28
  */
 export function ModeSwitch({
   id,
@@ -44,7 +51,10 @@ export function ModeSwitch({
   label,
   describedBy,
   disabled,
+  autoLabel = DEFAULT_LABELS.auto,
+  manualLabel = DEFAULT_LABELS.manual,
 }: ModeSwitchProps) {
+  const labels: Record<SwitchMode, string> = { auto: autoLabel, manual: manualLabel };
   return (
     <RadioGroup
       id={id}
@@ -74,7 +84,7 @@ export function ModeSwitch({
               name={option.icon}
               className={`size-3.5 shrink-0 ${value === option.value ? "text-primary" : ""}`}
             />
-            {option.label}
+            {labels[option.value]}
           </Label>
         );
       })}

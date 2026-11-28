@@ -62,8 +62,19 @@ export type CreateTenantActionState =
   | {
       status: "created";
       tenantId: string;
+      bucketName: string;
+      storageMode: "automatic" | "manual";
       /** Login section on Auto-Generate only: shown once, never stored. */
       generatedMasterPassword?: string;
+    };
+
+export type AssignTenantBucketActionResult =
+  | { ok: true; bucketName: string; assignmentMode: "automatic" | "manual" }
+  | {
+      ok: false;
+      reason: "forbidden" | "not_found" | "invalid_state" | "validation" | "unavailable";
+      field?: "storageMode" | "bucketName";
+      message: string;
     };
 
 export type TestConnectionInput = {

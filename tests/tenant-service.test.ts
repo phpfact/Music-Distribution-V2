@@ -104,7 +104,12 @@ beforeAll(async () => {
   await redis.connect();
 
   consoleOutput = captureConsole();
-  for (const name of ["POSTGRES_PASSWORD", "TENANT_SECRETS_KEY", "REDIS_PASSWORD"]) {
+  for (const name of [
+    "POSTGRES_PASSWORD",
+    "TENANT_SECRETS_KEY",
+    "REDIS_PASSWORD",
+    "AISTOR_PROVISIONER_SECRET_KEY",
+  ]) {
     const value = process.env[name];
     if (value) secrets.add(value);
   }
@@ -293,6 +298,8 @@ describe("createTenant", () => {
       actor(),
     );
     if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(result.storageMode).toBe("automatic");
+    expect(result.bucketName).toMatch(/^md-t-[0-9a-f]{32}$/);
     const password = result.generatedMasterPassword ?? "";
     secrets.add(password);
     expect(password).toHaveLength(20);
@@ -356,6 +363,8 @@ describe("createTenant", () => {
           databaseCredentialMode: "auto",
           subdomainMode: "auto",
           databaseMode: "provisioned",
+          storageMode: "automatic",
+          bucketName: result.bucketName,
           hasCustomDomain: true,
         },
       },
@@ -378,7 +387,9 @@ describe("createTenant", () => {
     const input = manualInput("manual", { databasePort: String(postgresPort()) });
     const result = await createTenant(input, actor());
     if (!result.ok) throw new Error(JSON.stringify(result));
-    expect(Object.keys(result).sort()).toStrictEqual(["ok", "tenantId"]);
+    expect(Object.keys(result).sort()).toStrictEqual(["bucketName", "ok", "storageMode", "tenantId"]);
+    expect(result.storageMode).toBe("automatic");
+    expect(result.bucketName).toMatch(/^md-t-[0-9a-f]{32}$/);
 
     const row = await tenantRow(result.tenantId);
     expect(row).toMatchObject({
@@ -473,6 +484,8 @@ describe("createTenant", () => {
     });
     const result = await createTenant(input, actor());
     if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(result.storageMode).toBe("automatic");
+    expect(result.bucketName).toMatch(/^md-t-[0-9a-f]{32}$/);
     const password = result.generatedMasterPassword ?? "";
     secrets.add(password);
     expect(validateMasterPassword(password, input.username).ok).toBe(true);
@@ -495,7 +508,9 @@ describe("createTenant", () => {
     });
     const result = await createTenant(input, actor());
     if (!result.ok) throw new Error(JSON.stringify(result));
-    expect(Object.keys(result).sort()).toStrictEqual(["ok", "tenantId"]);
+    expect(Object.keys(result).sort()).toStrictEqual(["bucketName", "ok", "storageMode", "tenantId"]);
+    expect(result.storageMode).toBe("automatic");
+    expect(result.bucketName).toMatch(/^md-t-[0-9a-f]{32}$/);
 
     const row = await tenantRow(result.tenantId);
     expect(row).toMatchObject({ database_port: postgresPort() });
@@ -927,11 +942,18 @@ describe("getTenantDetails", () => {
       ["verify", "done"],
     ]);
     expect(details.provisioning.steps[3]?.label).toBe("Install schema");
-    expect(details.history.map((entry) => [entry.action, entry.actor])).toStrictEqual([
-      // The runner records the outcome of a run as the system's.
-      ["tenant.provisioned", "System"],
+    expect(details.history[0]).toMatchObject({ action: "tenant.provisioned", actor: "System" });
+    expect(details.history.slice(1).map((entry) => [entry.action, entry.actor]).sort()).toStrictEqual([
+      ["tenant.bucket_created", ownerUsername],
       ["tenant.created", ownerUsername],
     ]);
+    expect(details.storage).toMatchObject({
+      assignmentMode: "automatic",
+      status: "ready",
+      lastError: null,
+    });
+    expect(details.storage?.bucketName).toMatch(/^md-t-[0-9a-f]{32}$/);
+    expect(details.storage?.verifiedAt).toMatch(/^\d{4}-/);
   });
 
   it("shows a failed run: done, failed and waiting steps, the safe error and a retry", async () => {
@@ -1040,19 +1062,25 @@ describe("suspend and reactivate", () => {
     const details = await getTenantDetails(autoTenant.id);
     observed.push(details);
     expect(details?.suspension).toBeNull();
-    expect(details?.history.map((entry) => entry.action)).toStrictEqual([
+    expect(details?.history.slice(0, 3).map((entry) => entry.action)).toStrictEqual([
       "tenant.reactivated",
       "tenant.suspended",
       "tenant.provisioned",
+    ]);
+    expect(details?.history.slice(3).map((entry) => entry.action).sort()).toStrictEqual([
+      "tenant.bucket_created",
       "tenant.created",
     ]);
     expect(details?.history[1]?.reason).toMatch(/Unpaid invoice|Duplicate click/);
     expect(details?.history[0]?.reason).toBeNull();
     // Owner actions name a username (masked on the page); system events do not.
-    expect(details?.history.map((entry) => [entry.action, entry.actorIsUsername])).toStrictEqual([
+    expect(details?.history.slice(0, 3).map((entry) => [entry.action, entry.actorIsUsername])).toStrictEqual([
       ["tenant.reactivated", true],
       ["tenant.suspended", true],
       ["tenant.provisioned", false],
+    ]);
+    expect(details?.history.slice(3).map((entry) => [entry.action, entry.actorIsUsername]).sort()).toStrictEqual([
+      ["tenant.bucket_created", true],
       ["tenant.created", true],
     ]);
   });

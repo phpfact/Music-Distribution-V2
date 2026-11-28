@@ -63,6 +63,22 @@ enum TenantDatabaseMode {
   @@map("tenant_database_mode")
 }
 
+enum TenantBucketAssignmentMode {
+  automatic
+  manual
+
+  @@map("tenant_bucket_assignment_mode")
+}
+
+enum TenantBucketStatus {
+  provisioning
+  ready
+  failed
+  retired
+
+  @@map("tenant_bucket_status")
+}
+
 enum ProvisioningRunStatus {
   running
   succeeded
@@ -171,10 +187,36 @@ model Tenant {
   provisioningRuns  TenantProvisioningRun[]
   provisioningSteps TenantProvisioningStep[]
   moduleSettings    TenantModuleSetting[]
+  buckets           TenantBucket[]
 
   @@index([status])
   @@index([planId])
   @@map("tenants")
+}
+
+/// Dedicated storage bucket and scoped MinIO AIStor identity per tenant
+/// (.vibe/memory/object-storage.md). A bucket is globally unique across active
+/// and retired rows and is never reassigned to another tenant.
+model TenantBucket {
+  id             String                     @id @default(uuid(7)) @db.Uuid
+  tenantId       String                     @map("tenant_id") @db.Uuid
+  tenant         Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  bucketName     String                     @unique @map("bucket_name") @db.VarChar(63)
+  assignmentMode TenantBucketAssignmentMode @map("assignment_mode")
+  status         TenantBucketStatus         @default(provisioning)
+  accessKey      String                     @unique @map("access_key") @db.VarChar(64)
+  /// The id of the storage secret's row in `secrets` (purpose: tenant_storage_secret).
+  secretRef      String                     @map("secret_ref") @db.VarChar(255)
+  policyName     String                     @unique @map("policy_name") @db.VarChar(128)
+  verifiedAt     DateTime?                  @map("verified_at") @db.Timestamptz(3)
+  retiredAt      DateTime?                  @map("retired_at") @db.Timestamptz(3)
+  lastError      String?                    @map("last_error") @db.VarChar(500)
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([status])
+  @@map("tenant_buckets")
 }
 
 model TenantDomain {

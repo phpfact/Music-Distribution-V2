@@ -13,6 +13,7 @@ import { evictTenantDb } from "@/lib/db/tenant";
 import { describeError } from "@/lib/platform-auth/session";
 import { isProvisioningRunning } from "@/lib/provisioning";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import { syncTenantBucketIdentityStatus } from "@/lib/storage/buckets";
 import { validateSuspensionReason } from "@/lib/tenants/rules";
 import {
   isUuid,
@@ -112,8 +113,11 @@ export async function suspendTenant(
     },
     "Only an active tenant can be suspended.",
   );
-  // No pooled connection may keep serving the tenant after this.
-  if (result.ok) evictTenantDb(id);
+  // No pooled connection or storage credential may keep serving the tenant after this.
+  if (result.ok) {
+    evictTenantDb(id);
+    await syncTenantBucketIdentityStatus(id, false);
+  }
   return result;
 }
 
@@ -128,7 +132,7 @@ export async function suspendTenant(
  * Last modified: 2026-10-15
  */
 export async function reactivateTenant(id: string, actor: TenantActor): Promise<LifecycleResult> {
-  return transition(
+  const result = await transition(
     id,
     "suspended",
     async (tx) => {
@@ -149,6 +153,10 @@ export async function reactivateTenant(id: string, actor: TenantActor): Promise<
     },
     "Only a suspended tenant can be reactivated.",
   );
+  if (result.ok) {
+    await syncTenantBucketIdentityStatus(id, true);
+  }
+  return result;
 }
 
 /**
