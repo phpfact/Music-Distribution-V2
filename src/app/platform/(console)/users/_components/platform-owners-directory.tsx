@@ -206,9 +206,9 @@ export function PlatformOwnersDirectory({
               <TableBody>
                 {page.rows.map((row) => {
                   const manageable = row.manageable && !row.isPrimary && !row.isSelf;
-                  const canEdit = manageable && permissions.edit;
+                  const canEdit    = manageable && permissions.edit;
                   const canSuspend = manageable && permissions.suspend;
-                  const canDelete = manageable && permissions.delete;
+                  const canDelete  = manageable && permissions.delete;
 
                   return (
                     <TableRow key={row.id} className="align-middle">
@@ -347,9 +347,9 @@ export function PlatformOwnersDirectory({
           <ul className="flex flex-col gap-3 xl:hidden">
             {page.rows.map((row) => {
               const manageable = row.manageable && !row.isPrimary && !row.isSelf;
-              const canEdit = manageable && permissions.edit;
+              const canEdit    = manageable && permissions.edit;
               const canSuspend = manageable && permissions.suspend;
-              const canDelete = manageable && permissions.delete;
+              const canDelete  = manageable && permissions.delete;
 
               return (
                 <li key={row.id} className="flex flex-col gap-3 rounded-lg border border-border bg-surface-2/30 p-4">

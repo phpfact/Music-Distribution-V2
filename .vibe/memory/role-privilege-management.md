@@ -1049,3 +1049,7 @@ tenants; Server Actions invoked like Next.js does).
   disabled-only metadata submission; affected-user holder 21 on page two;
   rapid status/Clear changes in both toolbars; external query cancellation;
   remote option paging/search and selected-label persistence.
+- 2026-11-29: Replaced `"usersDelete" as any` in `deleteSubUser`
+  (`src/lib/authz/sub-user-service.ts`) with
+  `holdsAnyPrivilege(actor, ["usersDelete", "usersSuspend"])` so ESLint passes
+  repo-wide with zero errors and zero warnings.

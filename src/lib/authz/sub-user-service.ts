@@ -27,6 +27,7 @@ import { toPolicyActor, type AuthzActor } from "./actor";
 import {
   auditAfterCommit,
   forbidden,
+  holdsAnyPrivilege,
   holdsPrivilege,
   isUniqueViolation,
   LOAD_FAILED_MESSAGE,
@@ -686,7 +687,7 @@ export async function setSubUserStatus(actor: AuthzActor, userId: unknown, chang
  */
 export async function deleteSubUser(actor: AuthzActor, userId: unknown): Promise<SubUserMutationResult> {
   // Step 1: privilege check (platform.users.delete or platform.users.suspend) and UUID validation.
-  const hasPerm = holdsPrivilege(actor, "usersDelete" as any) || holdsPrivilege(actor, "usersSuspend");
+  const hasPerm = holdsAnyPrivilege(actor, ["usersDelete", "usersSuspend"]);
   if (!hasPerm) return forbidden(actor);
   if (!isUuid(userId)) return { ok: false, reason: "not_found", error: MESSAGES.notFound };
 

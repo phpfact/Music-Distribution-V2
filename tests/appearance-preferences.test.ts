@@ -9,7 +9,7 @@ import {
 } from "@/lib/appearance/preferences";
 
 const personal = { theme: "dark", accent: "violet", width: "focused" } as const;
-const global = { theme: "system", accent: "blue", width: "full" } as const;
+const global   = { theme: "system", accent: "blue", width: "full" } as const;
 
 describe("supported appearance values", () => {
   it("supports only the complete, exact theme/accent/width combinations", () => {

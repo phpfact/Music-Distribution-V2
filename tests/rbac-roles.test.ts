@@ -496,7 +496,6 @@ describe("customer roles", () => {
   });
 });
 
-
 // Audit regression fixtures remain in these scratch databases and are removed by the suite teardown.
 describe("audit role editor and unbounded option reachability", () => {
   it("keeps selected-role hydration outages inside the friendly query contract", async () => {
