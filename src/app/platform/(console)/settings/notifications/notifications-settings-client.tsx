@@ -672,7 +672,7 @@ export function NotificationsSettingsClient({
                       rows={5}
                       value={serviceAccountJson}
                       onChange={(e) => setServiceAccountJson(e.target.value)}
-                      placeholder='{"type":"service_account","project_id":"...","private_key":"-----BEGIN PRIVATE KEY-----...","client_email":"..."}'
+                      placeholder='{"type":"service_account","project_id":"...","client_email":"...","private_key":"..."}'
                       className={revealTypedSA ? "font-mono text-xs" : "font-mono text-xs blur-[3px] focus:blur-none"}
                     />
                     {pushErrors.serviceAccountJson ? (

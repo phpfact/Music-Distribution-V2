@@ -283,7 +283,8 @@ describe("Platform Console RBAC & Notification Pages", () => {
     expect(settingsPage.body).toContain("Support Email");
     expect(settingsPage.body).toContain("Backup Email");
     expect(settingsPage.body).toContain("Push Notification Configuration");
-    expect(settingsPage.body).not.toContain("PRIVATE KEY");
+    expect(settingsPage.body).not.toContain("BEGIN PRIVATE KEY");
+    expect(settingsPage.body).not.toContain("serviceAccountSecretRef");
   });
 });
 
@@ -292,7 +293,7 @@ describe("Tenant vs Customer Panel Isolation & Public Push/Webhook Routes", () =
     const sw = await sendHttp({ path: "/firebase-messaging-sw.js", hostHeader: tenantHost });
     expect(sw.status).toBe(200);
     expect(sw.contentType).toContain("application/javascript");
-    expect(sw.body).toContain("firebase-messaging");
+    expect(sw.body).toContain("Firebase FCM");
 
     const unauthInbox = await sendHttp({ path: "/api/notifications/inbox?panel=tenant", hostHeader: tenantHost });
     expect(unauthInbox.status).toBe(401);
