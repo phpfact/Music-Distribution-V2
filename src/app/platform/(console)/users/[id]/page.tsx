@@ -32,7 +32,7 @@ type PageProps = {
 export default async function PlatformOwnerDetailsPage({ params }: PageProps) {
   const { id } = await params;
   const binding = SUB_PLATFORM_OWNER_SCREENS;
-  const access = await binding.pageActor("usersView");
+  const access  = await binding.pageActor("usersView");
   if (!access.ok) {
     return <ActorFallback binding={binding} result={access} title="Platform Owner Details" />;
   }
@@ -42,7 +42,7 @@ export default async function PlatformOwnerDetailsPage({ params }: PageProps) {
     notFound();
   }
 
-  const user = detailsRes.data;
+  const user    = detailsRes.data;
   const canEdit = holdsPrivilege(access.actor, "usersEdit") && !user.isPrimary;
 
   return (

@@ -46,8 +46,8 @@ async function personalOnlyRole(): Promise<string> {
  */
 async function account(canManageAppearance = true) {
   const roleId = canManageAppearance ? undefined : await personalOnlyRole();
-  const id = await insertOwner(db, { username: `vt-appearance-${randomBytes(4).toString("hex")}`, passwordHash: HASH, roleId });
-  const token = await createSession(id, HASH);
+  const id     = await insertOwner(db, { username: `vt-appearance-${randomBytes(4).toString("hex")}`, passwordHash: HASH, roleId });
+  const token  = await createSession(id, HASH);
   if (!token) throw new Error("no session");
   const session = await validateSession(token);
   if (!session) throw new Error("invalid session");
@@ -93,7 +93,7 @@ describe("owner-specific persistence", () => {
     expect(results.every((result) => result.ok)).toBe(true);
     expect(await getAppearanceState(a.owner.id)).toMatchObject({ personal: DARK, appearance: DARK, source: "personal" });
     expect(await getAppearanceState(b.owner.id)).toMatchObject({ personal: LIGHT, appearance: LIGHT, source: "personal" });
-    const anotherToken = await createSession(a.owner.id, HASH);
+    const anotherToken   = await createSession(a.owner.id, HASH);
     const anotherSession = anotherToken ? await validateSession(anotherToken) : null;
     expect(anotherSession?.owner.id).toBe(a.owner.id);
     expect(await getAppearanceState(anotherSession?.owner.id)).toMatchObject({ appearance: DARK });
