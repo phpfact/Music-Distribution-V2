@@ -6,9 +6,23 @@ import {
   getNavItem,
   isNavItemActive,
   PLATFORM_NAV_ITEMS,
+  PLATFORM_NAV_SECTIONS,
 } from "@/app/platform/(console)/navigation";
 
 describe("the platform navigation", () => {
+  it("groups Tenant Management into its own section after Overview", () => {
+    expect(PLATFORM_NAV_SECTIONS.map((section) => ({
+      id: section.id,
+      label: section.label,
+      items: section.items.map((item) => item.id),
+    }))).toEqual([
+      { id: "overview", label: "Overview", items: ["dashboard"] },
+      { id: "tenant-management", label: "Tenant management", items: ["tenants"] },
+      { id: "platform-management", label: "Platform management", items: ["roles", "users", "subscriptions"] },
+      { id: "system", label: "System", items: ["settings", "support"] },
+    ]);
+  });
+
   it("has one item per id, each under /platform/", () => {
     const ids = PLATFORM_NAV_ITEMS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -41,12 +55,18 @@ describe("filterNavSections", () => {
     filterNavSections(permissions).flatMap((section) => section.items.map((item) => item.id));
 
   it("shows only ungated items without privileges", () => {
+    expect(filterNavSections([]).map((section) => section.id)).toEqual([
+      "overview", "platform-management", "system",
+    ]);
     expect(ids([])).toEqual(["dashboard", "subscriptions", "settings", "support"]);
     const settings = filterNavSections([]).flatMap((section) => section.items).find((item) => item.id === "settings");
     expect(settings?.children?.map((child) => child.label)).toEqual(["Appearance"]);
   });
 
   it("adds each gated item and child only with its privilege", () => {
+    expect(filterNavSections(["platform.tenants.view"]).map((section) => section.id)).toEqual([
+      "overview", "tenant-management", "platform-management", "system",
+    ]);
     expect(ids(["platform.tenants.view"])).toEqual(["dashboard", "tenants", "subscriptions", "settings", "support"]);
     expect(ids(["platform.roles.view", "platform.users.view"])).toEqual([
       "dashboard", "roles", "users", "subscriptions", "settings", "support",
