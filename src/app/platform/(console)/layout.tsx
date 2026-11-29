@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { NO_ACTIVE_ROLE_LABEL, PermissionSync } from "@/components/shared";
 import { requirePlatformAccess } from "@/lib/authz/platform";
+import { listInboxNotifications } from "@/lib/notifications/inbox";
 import { platformFingerprintAction } from "../actions";
 import { AuthPageGuard } from "./_components/auth-page-guard";
 import { ConsoleShell } from "./_components/console-shell";
@@ -26,7 +27,10 @@ export default async function PlatformConsoleLayout({ children }: Readonly<{ chi
   // Not the guard: every page checks its own privilege, since a layout does not
   // re-render on every navigation. Memoized, so the pages ask only once.
   const { session, access } = await requirePlatformAccess();
-  const collapsed           = isSidebarCollapsed((await cookies()).get(SIDEBAR_COOKIE_NAME)?.value);
+  const [collapsed, inboxMeta] = await Promise.all([
+    cookies().then((store) => isSidebarCollapsed(store.get(SIDEBAR_COOKIE_NAME)?.value)),
+    listInboxNotifications({ scope: "platform_owner", ownerId: session.owner.id }, { page: 1, pageSize: 1 }),
+  ]);
   // The account menu names the role (display only); "No active role" when it grants nothing.
   const roleLabel = access.roleState === "active" && access.roleName ? access.roleName : NO_ACTIVE_ROLE_LABEL;
 
@@ -37,6 +41,7 @@ export default async function PlatformConsoleLayout({ children }: Readonly<{ chi
       roleLabel={roleLabel}
       permissions={[...access.permissions]}
       initialCollapsed={collapsed}
+      initialUnreadCount={inboxMeta.unreadCount}
     >
       {/* Back after sign-out: a page restored from the browser's cache is re-checked. */}
       <AuthPageGuard />

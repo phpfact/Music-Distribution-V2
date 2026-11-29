@@ -183,11 +183,13 @@ model Tenant {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  domains           TenantDomain[]
-  provisioningRuns  TenantProvisioningRun[]
-  provisioningSteps TenantProvisioningStep[]
-  moduleSettings    TenantModuleSetting[]
-  buckets           TenantBucket[]
+  domains                  TenantDomain[]
+  provisioningRuns         TenantProvisioningRun[]
+  provisioningSteps        TenantProvisioningStep[]
+  moduleSettings           TenantModuleSetting[]
+  buckets                  TenantBucket[]
+  notificationTargets      NotificationSelectedTenant[]
+  notificationRecipients   NotificationRecipient[]
 
   @@index([status])
   @@index([planId])
@@ -383,12 +385,19 @@ model PlatformOwner {
   createdById String?        @map("created_by_id") @db.Uuid
   createdBy   PlatformOwner? @relation("PlatformOwnerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
-  sessions           PlatformOwnerSession[]
-  personalAppearance PlatformOwnerAppearance?
-  createdOwners      PlatformOwner[]          @relation("PlatformOwnerCreatedBy")
-  createdRoles       PlatformRole[]           @relation("PlatformRoleCreatedBy")
-  platformModules    PlatformModuleSetting[]
-  tenantModules      TenantModuleSetting[]
+  sessions                     PlatformOwnerSession[]
+  personalAppearance           PlatformOwnerAppearance?
+  createdOwners                PlatformOwner[]                @relation("PlatformOwnerCreatedBy")
+  createdRoles                 PlatformRole[]                 @relation("PlatformRoleCreatedBy")
+  platformModules              PlatformModuleSetting[]
+  tenantModules                TenantModuleSetting[]
+  updatedEmailConfigs          EmailConfiguration[]           @relation("EmailConfigUpdatedBy")
+  updatedPushConfigs           PushProviderConfig[]           @relation("PushConfigUpdatedBy")
+  updatedChannelConfigs        NotificationChannelConfig[]    @relation("ChannelConfigUpdatedBy")
+  createdNotifications         Notification[]                 @relation("NotificationCreatedBy")
+  retryRequests                NotificationRetryRequest[]     @relation("RetryRequestedBy")
+  platformSoftwareInbox        PlatformSoftwareNotification[] @relation("OwnerSoftwareNotifications")
+  platformPushSubscriptions    PlatformPushSubscription[]     @relation("OwnerPushSubscriptions")
 
   @@index([roleId])
   @@index([createdAt])
@@ -530,4 +539,465 @@ model TenantModuleSetting {
 
   @@id([tenantId, moduleKey])
   @@map("tenant_module_settings")
+}
+
+// ---------------------------------------------------------------------------
+// Centralized Multi-Tenant Notification Engine (.vibe/memory/notification-engine.md)
+
+enum EmailConfigPurpose {
+  notification
+  support
+  backup
+
+  @@map("email_config_purpose")
+}
+
+enum SmtpEncryption {
+  none
+  ssl
+  tls
+  starttls
+
+  @@map("smtp_encryption")
+}
+
+enum ProviderConfigStatus {
+  unconfigured
+  valid
+  invalid
+  disabled
+
+  @@map("provider_config_status")
+}
+
+enum NotificationType {
+  general
+  important_announcement
+  scheduled_maintenance
+  new_feature
+  security_alert
+  billing_notice
+  system_update
+
+  @@map("notification_type")
+}
+
+enum NotificationTargetMode {
+  all_tenants
+  selected_tenants
+  platform_owners
+  individual_users
+  mixed
+
+  @@map("notification_target_mode")
+}
+
+enum NotificationOverallStatus {
+  draft
+  queued
+  processing
+  completed
+  partially_failed
+  failed
+
+  @@map("notification_overall_status")
+}
+
+enum RecipientScope {
+  platform_owner
+  tenant_admin
+  tenant_staff
+  customer_user
+  tenant_announcement
+
+  @@map("recipient_scope")
+}
+
+enum DeliveryStatus {
+  pending
+  queued
+  sending
+  sent
+  delivered
+  created
+  failed
+  retrying
+  skipped
+
+  @@map("delivery_status")
+}
+
+enum AttemptTriggerSource {
+  initial
+  auto_retry
+  manual_retry
+  smtp_fallback
+
+  @@map("attempt_trigger_source")
+}
+
+enum AttemptStatus {
+  started
+  succeeded
+  failed
+
+  @@map("attempt_status")
+}
+
+enum NotificationJobStatus {
+  queued
+  processing
+  completed
+  failed
+  dead
+
+  @@map("notification_job_status")
+}
+
+enum AnnouncementStyle {
+  info
+  success
+  warning
+  danger
+
+  @@map("announcement_style")
+}
+
+/// Exactly three independent SMTP accounts: notification, support, backup.
+model EmailConfiguration {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  purposeKey        EmailConfigPurpose @unique @map("purpose_key")
+  accountName       String             @map("account_name") @db.VarChar(120)
+  senderName        String             @map("sender_name") @db.VarChar(120)
+  senderEmail       String             @map("sender_email") @db.VarChar(320)
+  smtpHost          String             @map("smtp_host") @db.VarChar(253)
+  smtpPort          Int                @map("smtp_port")
+  smtpUsername      String             @map("smtp_username") @db.VarChar(255)
+  /// Reference to `secrets.id` (purpose: email_smtp_password). Never plaintext.
+  passwordSecretRef String             @map("password_secret_ref") @db.VarChar(255)
+  encryption        SmtpEncryption     @default(starttls)
+  enabled           Boolean            @default(true)
+  lastTestedAt      DateTime?          @map("last_tested_at") @db.Timestamptz(3)
+  lastTestOk        Boolean?           @map("last_test_ok")
+  lastTestMessage   String?            @map("last_test_message") @db.VarChar(500)
+  updatedById       String?            @map("updated_by_id") @db.Uuid
+  updatedBy         PlatformOwner?     @relation("EmailConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("email_configurations")
+}
+
+/// Extensible push notification provider settings; primary provider is `firebase_fcm`.
+model PushProviderConfig {
+  id                              String               @id @default(uuid(7)) @db.Uuid
+  provider                        String               @unique @db.VarChar(50)
+  enabled                         Boolean              @default(false)
+  status                          ProviderConfigStatus @default(unconfigured)
+  projectId                       String?              @map("project_id") @db.VarChar(128)
+  webApiKey                       String?              @map("web_api_key") @db.VarChar(255)
+  authDomain                      String?              @map("auth_domain") @db.VarChar(253)
+  messagingSenderId               String?              @map("messaging_sender_id") @db.VarChar(64)
+  appId                           String?              @map("app_id") @db.VarChar(128)
+  measurementId                   String?              @map("measurement_id") @db.VarChar(64)
+  vapidPublicKey                  String?              @map("vapid_public_key") @db.VarChar(255)
+  /// Reference to `secrets.id` (purpose: push_firebase_service_account). Never exposed to browser.
+  serviceAccountSecretRef         String?              @map("service_account_secret_ref") @db.VarChar(255)
+  serviceAccountClientEmailMasked String?              @map("service_account_client_email_masked") @db.VarChar(320)
+  lastValidatedAt                 DateTime?            @map("last_validated_at") @db.Timestamptz(3)
+  lastValidationOk                Boolean?             @map("last_validation_ok")
+  lastValidationMessage           String?              @map("last_validation_message") @db.VarChar(500)
+  updatedById                     String?              @map("updated_by_id") @db.Uuid
+  updatedBy                       PlatformOwner?       @relation("PushConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt                       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                       DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("push_provider_configs")
+}
+
+/// Central channel availability state; keeps channel availability separate from provider credentials.
+model NotificationChannelConfig {
+  channelKey   String         @id @map("channel_key") @db.VarChar(50)
+  displayName  String         @map("display_name") @db.VarChar(100)
+  enabled      Boolean        @default(true)
+  isComingSoon Boolean        @default(false) @map("is_coming_soon")
+  updatedById  String?        @map("updated_by_id") @db.Uuid
+  updatedBy    PlatformOwner? @relation("ChannelConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("notification_channel_configs")
+}
+
+/// Original notification record created by an authorized Platform Owner.
+model Notification {
+  id                      String                    @id @default(uuid(7)) @db.Uuid
+  subject                 String                    @db.VarChar(255)
+  description             String                    @db.Text
+  notificationType        NotificationType          @map("notification_type")
+  targetMode              NotificationTargetMode    @map("target_mode")
+  overallStatus           NotificationOverallStatus @default(queued) @map("overall_status")
+  announcementActive      Boolean                   @default(true) @map("announcement_active")
+  announcementStyle       AnnouncementStyle?        @map("announcement_style")
+  announcementPriority    Int?                      @map("announcement_priority")
+  announcementStartAt     DateTime?                 @map("announcement_start_at") @db.Timestamptz(3)
+  announcementEndAt       DateTime?                 @map("announcement_end_at") @db.Timestamptz(3)
+  announcementDismissible Boolean                   @default(true) @map("announcement_dismissible")
+  createdById             String?                   @map("created_by_id") @db.Uuid
+  createdBy               PlatformOwner?            @relation("NotificationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt               DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt             DateTime?                 @map("completed_at") @db.Timestamptz(3)
+
+  selectedTenants             NotificationSelectedTenant[]
+  selectedChannels            NotificationSelectedChannel[]
+  recipients                  NotificationRecipient[]
+  deliveries                  NotificationDelivery[]
+  attempts                    NotificationDeliveryAttempt[]
+  retryRequests               NotificationRetryRequest[]
+  events                      NotificationEvent[]
+  jobs                        NotificationJob[]
+  platformSoftwareInbox       PlatformSoftwareNotification[]
+
+  @@index([createdAt])
+  @@index([overallStatus, createdAt])
+  @@index([notificationType, createdAt])
+  @@index([createdById])
+  @@map("notifications")
+}
+
+model NotificationSelectedTenant {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  notificationId     String       @map("notification_id") @db.Uuid
+  notification       Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  tenantId           String       @map("tenant_id") @db.Uuid
+  tenant             Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantNameSnapshot String       @map("tenant_name_snapshot") @db.VarChar(200)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([notificationId, tenantId])
+  @@index([tenantId])
+  @@map("notification_selected_tenants")
+}
+
+model NotificationSelectedChannel {
+  id                  String       @id @default(uuid(7)) @db.Uuid
+  notificationId      String       @map("notification_id") @db.Uuid
+  notification        Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channelKey          String       @map("channel_key") @db.VarChar(50)
+  channelNameSnapshot String       @map("channel_name_snapshot") @db.VarChar(100)
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([notificationId, channelKey])
+  @@index([channelKey])
+  @@map("notification_selected_channels")
+}
+
+model NotificationRecipient {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  notificationId     String         @map("notification_id") @db.Uuid
+  notification       Notification   @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  recipientScope     RecipientScope @map("recipient_scope")
+  tenantId           String?        @map("tenant_id") @db.Uuid
+  tenant             Tenant?        @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  tenantNameSnapshot String?        @map("tenant_name_snapshot") @db.VarChar(200)
+  userId             String         @map("user_id") @db.Uuid
+  displayName        String         @map("display_name") @db.VarChar(200)
+  email              String?        @db.VarChar(320)
+  eligibilityKey     String         @map("eligibility_key") @db.VarChar(120)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  deliveries NotificationDelivery[]
+
+  @@unique([notificationId, eligibilityKey])
+  @@index([notificationId])
+  @@index([tenantId, userId])
+  @@index([recipientScope, userId])
+  @@map("notification_recipients")
+}
+
+/// Independent delivery state for every recipient × channel combination.
+model NotificationDelivery {
+  id                  String                @id @default(uuid(7)) @db.Uuid
+  notificationId      String                @map("notification_id") @db.Uuid
+  notification        Notification          @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  recipientId         String                @map("recipient_id") @db.Uuid
+  recipient           NotificationRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  tenantId            String?               @map("tenant_id") @db.Uuid
+  channelKey          String                @map("channel_key") @db.VarChar(50)
+  channelNameSnapshot String                @map("channel_name_snapshot") @db.VarChar(100)
+  status              DeliveryStatus        @default(pending)
+  attemptCount        Int                   @default(0) @map("attempt_count")
+  lastAttemptAt       DateTime?             @map("last_attempt_at") @db.Timestamptz(3)
+  providerName        String?               @map("provider_name") @db.VarChar(80)
+  providerMessageId   String?               @map("provider_message_id") @db.VarChar(255)
+  failureReason       String?               @map("failure_reason") @db.VarChar(500)
+  lastError           String?               @map("last_error") @db.VarChar(1000)
+  sentAt              DateTime?             @map("sent_at") @db.Timestamptz(3)
+  deliveredAt         DateTime?             @map("delivered_at") @db.Timestamptz(3)
+  nextRetryAt         DateTime?             @map("next_retry_at") @db.Timestamptz(3)
+  idempotencyKey      String                @unique @map("idempotency_key") @db.VarChar(128)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  attempts                   NotificationDeliveryAttempt[]
+  events                     NotificationEvent[]
+  jobs                       NotificationJob[]
+  platformSoftwareInboxItems PlatformSoftwareNotification[]
+
+  @@unique([recipientId, channelKey])
+  @@index([notificationId, channelKey, status])
+  @@index([tenantId, channelKey])
+  @@index([status, nextRetryAt])
+  @@index([providerMessageId])
+  @@map("notification_deliveries")
+}
+
+/// Preserves every initial send, automatic Backup SMTP fallback, and manual retry attempt.
+model NotificationDeliveryAttempt {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  deliveryId         String               @map("delivery_id") @db.Uuid
+  delivery           NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  notificationId     String               @map("notification_id") @db.Uuid
+  notification       Notification         @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  attemptNumber      Int                  @map("attempt_number")
+  triggerSource      AttemptTriggerSource @map("trigger_source")
+  retryRequestId     String?              @map("retry_request_id") @db.VarChar(100)
+  providerKey        String               @map("provider_key") @db.VarChar(80)
+  isFallback         Boolean              @default(false) @map("is_fallback")
+  status             AttemptStatus        @default(started)
+  providerResponseId String?              @map("provider_response_id") @db.VarChar(255)
+  failureReason      String?              @map("failure_reason") @db.VarChar(500)
+  errorMessage       String?              @map("error_message") @db.VarChar(1000)
+  startedAt          DateTime             @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt         DateTime?            @map("finished_at") @db.Timestamptz(3)
+
+  @@index([deliveryId, attemptNumber])
+  @@index([notificationId, startedAt])
+  @@index([retryRequestId])
+  @@map("notification_delivery_attempts")
+}
+
+/// Deduplicates identical manual retry requests at the database level.
+model NotificationRetryRequest {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  notificationId   String         @map("notification_id") @db.Uuid
+  notification     Notification   @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  idempotencyKey   String         @unique @map("idempotency_key") @db.VarChar(128)
+  selectedChannels Json           @map("selected_channels")
+  includeSucceeded Boolean        @default(false) @map("include_succeeded")
+  requestedById    String?        @map("requested_by_id") @db.Uuid
+  requestedBy      PlatformOwner? @relation("RetryRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([notificationId, createdAt])
+  @@map("notification_retry_requests")
+}
+
+model NotificationEvent {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  notificationId String?               @map("notification_id") @db.Uuid
+  notification   Notification?         @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  deliveryId     String?               @map("delivery_id") @db.Uuid
+  delivery       NotificationDelivery? @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  tenantId       String?               @map("tenant_id") @db.Uuid
+  actorScope     String?               @map("actor_scope") @db.VarChar(30)
+  actorId        String?               @map("actor_id") @db.VarChar(100)
+  channelKey     String                @map("channel_key") @db.VarChar(50)
+  eventType      String                @map("event_type") @db.VarChar(60)
+  metadata       Json?
+  occurredAt     DateTime              @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@index([notificationId, occurredAt])
+  @@index([deliveryId, occurredAt])
+  @@index([tenantId, channelKey, occurredAt])
+  @@map("notification_events")
+}
+
+/// Durable per-channel background job queue backed by PostgreSQL + Redis wakeups.
+model NotificationJob {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  notificationId String                @map("notification_id") @db.Uuid
+  notification   Notification          @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channelKey     String                @map("channel_key") @db.VarChar(50)
+  deliveryId     String?               @map("delivery_id") @db.Uuid
+  delivery       NotificationDelivery? @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  jobType        String                @map("job_type") @db.VarChar(40)
+  payload        Json
+  dedupeKey      String                @unique @map("dedupe_key") @db.VarChar(160)
+  status         NotificationJobStatus @default(queued)
+  attempts       Int                   @default(0)
+  maxAttempts    Int                   @default(3) @map("max_attempts")
+  runAfter       DateTime              @default(now()) @map("run_after") @db.Timestamptz(3)
+  lockedAt       DateTime?             @map("locked_at") @db.Timestamptz(3)
+  lockedBy       String?               @map("locked_by") @db.VarChar(100)
+  lastError      String?               @map("last_error") @db.VarChar(1000)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt    DateTime?             @map("completed_at") @db.Timestamptz(3)
+
+  @@index([status, runAfter, channelKey])
+  @@index([notificationId, channelKey])
+  @@map("notification_jobs")
+}
+
+/// In-app Bell Icon notifications for Platform Owners.
+model PlatformSoftwareNotification {
+  id               String               @id @default(uuid(7)) @db.Uuid
+  notificationId   String               @map("notification_id") @db.Uuid
+  notification     Notification         @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  deliveryId       String               @map("delivery_id") @db.Uuid
+  delivery         NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  ownerId          String               @map("owner_id") @db.Uuid
+  owner            PlatformOwner        @relation("OwnerSoftwareNotifications", fields: [ownerId], references: [id], onDelete: Cascade)
+  subject          String               @db.VarChar(255)
+  description      String               @db.Text
+  notificationType NotificationType     @map("notification_type")
+  isRead           Boolean              @default(false) @map("is_read")
+  readAt           DateTime?            @map("read_at") @db.Timestamptz(3)
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([notificationId, ownerId])
+  @@index([ownerId, isRead, createdAt])
+  @@index([ownerId, createdAt])
+  @@map("platform_software_notifications")
+}
+
+/// Browser FCM push tokens registered by Platform Owners.
+model PlatformPushSubscription {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  ownerId       String        @map("owner_id") @db.Uuid
+  owner         PlatformOwner @relation("OwnerPushSubscriptions", fields: [ownerId], references: [id], onDelete: Cascade)
+  token         String        @unique @db.VarChar(512)
+  deviceLabel   String?       @map("device_label") @db.VarChar(200)
+  userAgent     String?       @map("user_agent") @db.VarChar(500)
+  isActive      Boolean       @default(true) @map("is_active")
+  invalidReason String?       @map("invalid_reason") @db.VarChar(255)
+  lastSeenAt    DateTime      @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([ownerId, isActive])
+  @@map("platform_push_subscriptions")
+}
+
+/// Standalone purpose-routed emails (support, help, feedback, SMTP test emails) with fallback audit trail.
+model EmailDispatchLog {
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  purpose              String             @db.VarChar(40)
+  recipientEmail       String             @map("recipient_email") @db.VarChar(320)
+  subject              String             @db.VarChar(255)
+  status               DeliveryStatus     @default(pending)
+  primaryConfigPurpose EmailConfigPurpose @map("primary_config_purpose")
+  usedFallback         Boolean            @default(false) @map("used_fallback")
+  primaryAttemptError  String?            @map("primary_attempt_error") @db.VarChar(500)
+  backupAttemptError   String?            @map("backup_attempt_error") @db.VarChar(500)
+  providerMessageId    String?            @map("provider_message_id") @db.VarChar(255)
+  sentAt               DateTime?          @map("sent_at") @db.Timestamptz(3)
+  deliveredAt          DateTime?          @map("delivered_at") @db.Timestamptz(3)
+  createdById          String?            @map("created_by_id") @db.Uuid
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([purpose, createdAt])
+  @@index([providerMessageId])
+  @@map("email_dispatch_logs")
 }

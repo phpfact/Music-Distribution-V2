@@ -26,3 +26,18 @@ export function validateStartupConfig(): void {
     process.exit(1);
   }
 }
+
+/**
+ * Description: Start background runtime services (notification job queue worker).
+ * Input: None.
+ * Output: Nothing.
+ * Use case: src/instrumentation.ts on Node.js server boot.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+export async function startRuntimeServices(): Promise<void> {
+  await import("./notifications/engine");
+  const { startNotificationQueueWorker } = await import("./notifications/queue");
+  startNotificationQueueWorker();
+}

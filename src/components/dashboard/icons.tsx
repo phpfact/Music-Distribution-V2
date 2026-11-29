@@ -1,6 +1,7 @@
 import {
   AudioLines,
   Banknote,
+  Bell,
   ChartColumn,
   ClipboardCheck,
   CreditCard,
@@ -23,6 +24,7 @@ import {
 const DASHBOARD_ICONS = {
   "audio-lines":      AudioLines,
   banknote:           Banknote,
+  bell:               Bell,
   "chart-column":     ChartColumn,
   "clipboard-check":  ClipboardCheck,
   "credit-card":      CreditCard,

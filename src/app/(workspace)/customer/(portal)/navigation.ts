@@ -14,6 +14,7 @@ export const CUSTOMER_DASHBOARD_PATH     = "/customer/dashboard";
 export const CUSTOMER_APPEARANCE_PATH    = "/customer/settings/appearance";
 export const CUSTOMER_SUB_CUSTOMERS_PATH = "/customer/sub-customers";
 export const CUSTOMER_ROLES_PATH         = "/customer/roles";
+export const CUSTOMER_NOTIFICATIONS_PATH = "/customer/notifications";
 /** The customer area's sidebar preference cookie (sent only to /customer). */
 export const CUSTOMER_SIDEBAR_COOKIE = { name: "md_customer_sidebar", path: "/customer" } as const;
 
@@ -117,7 +118,10 @@ export function customerDashboardConfig(
     brand: { name: tenantName, subtitle: "Customer portal", href: CUSTOMER_DASHBOARD_PATH },
     navMain: [{ title: "Dashboard", href: CUSTOMER_DASHBOARD_PATH, icon: "layout-dashboard" }],
     navGroups,
-    navSecondary: [{ title: "Appearance", href: CUSTOMER_APPEARANCE_PATH, icon: "palette" }],
+    navSecondary: [
+      { title: "Notifications", href: CUSTOMER_NOTIFICATIONS_PATH, icon: "bell" },
+      { title: "Appearance", href: CUSTOMER_APPEARANCE_PATH, icon: "palette" },
+    ],
     user: {
       name: user.name,
       roleLabel: `${roleName} · ${accountTypeLabel(user.customer.type)}`,

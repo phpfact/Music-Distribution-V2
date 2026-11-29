@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { getNavItem, isNavItemActive, type PlatformNavItem, type PlatformNavSection } from "../navigation";
+import { findActiveNavChild, getNavItem, isNavItemActive, type PlatformNavItem, type PlatformNavSection } from "../navigation";
 import { Icon } from "./icons";
 import { FOCUS_RING } from "./styles";
 
@@ -63,19 +63,22 @@ export function Sidebar({ sections, collapsed, onNavigate, headerAction, footer 
                       <SidebarLink item={item} active={isNavItemActive(item, pathname)} collapsed={collapsed} onNavigate={onNavigate} />
                       {item.children && item.children.length > 0 && !collapsed ? (
                         <ul className="mt-1 ml-4 space-y-0.5 border-l border-border pl-2.5" aria-label={`${item.label} pages`}>
-                          {item.children.map((child) => {
-                            const active = pathname === child.href || pathname.startsWith(`${child.href}/`);
-                            return (
-                              <li key={child.href}>
-                                <Button asChild variant="ghost" className={`h-8 w-full justify-start gap-2 rounded-md px-2.5 text-xs ${active ? "bg-accent-soft font-medium text-fg hover:bg-accent-soft hover:text-fg" : "text-fg-muted hover:bg-accent hover:text-fg"}`}>
-                                  <Link href={child.href} onClick={onNavigate} aria-current={active ? "page" : undefined}>
-                                    <Icon name={child.icon} className={`size-3.5 shrink-0 ${active ? "text-primary" : "text-fg-muted"}`} />
-                                    {child.label}
-                                  </Link>
-                                </Button>
-                              </li>
-                            );
-                          })}
+                          {(() => {
+                            const activeChild = findActiveNavChild(pathname, item);
+                            return item.children.map((child) => {
+                              const active = activeChild?.href === child.href;
+                              return (
+                                <li key={child.href}>
+                                  <Button asChild variant="ghost" className={`h-8 w-full justify-start gap-2 rounded-md px-2.5 text-xs ${active ? "bg-accent-soft font-medium text-fg hover:bg-accent-soft hover:text-fg" : "text-fg-muted hover:bg-accent hover:text-fg"}`}>
+                                    <Link href={child.href} onClick={onNavigate} aria-current={active ? "page" : undefined}>
+                                      <Icon name={child.icon} className={`size-3.5 shrink-0 ${active ? "text-primary" : "text-fg-muted"}`} />
+                                      {child.label}
+                                    </Link>
+                                  </Button>
+                                </li>
+                              );
+                            });
+                          })()}
                         </ul>
                       ) : null}
                     </li>

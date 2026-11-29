@@ -44,6 +44,7 @@ describe("catalog structure", () => {
       ["platform.roles", true],
       ["platform.users", true],
       ["platform.modules", true],
+      ["platform.notifications", false],
       ["tenant.registrations", false],
       ["tenant.customers", false],
       ["tenant.appearance", false],
@@ -78,6 +79,10 @@ describe("catalog structure", () => {
       "platform.users.suspend",
       "platform.users.delete",
       "platform.modules.manage",
+      "platform.notifications.view",
+      "platform.notifications.create",
+      "platform.notifications.retry",
+      "platform.notifications.settings",
     ]);
     expect(permissionKeysOfDomain("tenant")).toStrictEqual([
       "tenant.registrations.view",

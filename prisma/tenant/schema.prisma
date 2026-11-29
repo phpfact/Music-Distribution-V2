@@ -87,7 +87,10 @@ model User {
   sessions       UserSession[]
   appearance     UserAppearance?
   /// The approved sign-up request this customer user was created from.
-  registration   CustomerRegistration?
+  registration           CustomerRegistration?
+  announcementDismissals TenantAnnouncementDismissal[]
+  softwareNotifications  SoftwareNotification[]
+  pushSubscriptions      PushSubscription[]
 
   @@index([customerId])
   @@map("users")
@@ -441,4 +444,89 @@ model UserAppearance {
   updatedAt DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("user_appearances")
+}
+
+// ---------------------------------------------------------------------------
+// Tenant-isolated notification records (.vibe/memory/notification-engine.md)
+
+enum AnnouncementStyle {
+  info
+  success
+  warning
+  danger
+
+  @@map("announcement_style")
+}
+
+/// Top dashboard announcement strip visible ONLY to this tenant's staff (/tenant/**).
+/// Unique on `sourceNotificationId` so notification retries never duplicate announcements.
+model TenantAnnouncement {
+  id                   String            @id @default(uuid(7)) @db.Uuid
+  sourceNotificationId String            @unique @map("source_notification_id") @db.Uuid
+  title                String            @db.VarChar(255)
+  message              String            @db.Text
+  style                AnnouncementStyle @default(info)
+  priority             Int               @default(10)
+  isActive             Boolean           @default(true) @map("is_active")
+  dismissible          Boolean           @default(true)
+  startsAt             DateTime?         @map("starts_at") @db.Timestamptz(3)
+  endsAt               DateTime?         @map("ends_at") @db.Timestamptz(3)
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  dismissals TenantAnnouncementDismissal[]
+
+  @@index([isActive, startsAt, endsAt, priority])
+  @@map("tenant_announcements")
+}
+
+model TenantAnnouncementDismissal {
+  announcementId String             @map("announcement_id") @db.Uuid
+  announcement   TenantAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String             @map("user_id") @db.Uuid
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dismissedAt    DateTime           @default(now()) @map("dismissed_at") @db.Timestamptz(3)
+
+  @@id([announcementId, userId])
+  @@index([userId])
+  @@map("tenant_announcement_dismissals")
+}
+
+/// In-app Bell Icon notifications isolated by tenant database, user, and session area.
+model SoftwareNotification {
+  id                   String      @id @default(uuid(7)) @db.Uuid
+  sourceNotificationId String      @map("source_notification_id") @db.Uuid
+  userId               String      @map("user_id") @db.Uuid
+  user                 User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  area                 SessionArea
+  subject              String      @db.VarChar(255)
+  description          String      @db.Text
+  notificationType     String      @map("notification_type") @db.VarChar(50)
+  isRead               Boolean     @default(false) @map("is_read")
+  readAt               DateTime?   @map("read_at") @db.Timestamptz(3)
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([sourceNotificationId, userId, area])
+  @@index([userId, area, isRead, createdAt])
+  @@index([userId, area, createdAt])
+  @@map("software_notifications")
+}
+
+/// Browser FCM push tokens isolated by tenant database, user, and session area.
+model PushSubscription {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  area          SessionArea
+  token         String      @unique @db.VarChar(512)
+  deviceLabel   String?     @map("device_label") @db.VarChar(200)
+  userAgent     String?     @map("user_agent") @db.VarChar(500)
+  isActive      Boolean     @default(true) @map("is_active")
+  invalidReason String?     @map("invalid_reason") @db.VarChar(255)
+  lastSeenAt    DateTime    @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId, area, isActive])
+  @@map("push_subscriptions")
 }

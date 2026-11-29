@@ -62,10 +62,13 @@ const DEFAULT_STATUS_LABELS: Readonly<Record<string, string>> = {
 
 const STATUS_VISUALS: Readonly<Record<string, StatusVisual>> = {
   active: { colorVar: "var(--status-active, #2e7d5b)" },
+  completed: { colorVar: "var(--status-active, #2e7d5b)" },
   pending: { colorVar: "var(--status-warning, #b7791f)" },
+  partially_failed: { colorVar: "var(--status-warning, #b7791f)" },
   disabled: { colorVar: "var(--status-warning, #b7791f)" },
   inactive: { colorVar: "var(--status-warning, #b7791f)" },
   provisioning: { colorVar: "var(--status-info, #3b6ea5)" },
+  queued: { colorVar: "var(--status-info, #3b6ea5)" },
   review_requested: { colorVar: "var(--status-info, #3b6ea5)" },
   suspended: { colorVar: "var(--status-suspended, #7c5c6b)" },
   blocked: { colorVar: "var(--status-suspended, #7c5c6b)" },
