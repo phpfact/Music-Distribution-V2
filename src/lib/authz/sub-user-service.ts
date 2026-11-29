@@ -18,6 +18,7 @@ import "server-only";
  *      hashes are never logged, audited or returned.
  */
 import type { AuditMetadata } from "@/lib/audit";
+import { toUtcDateRangeBounds, type DateRangeInput } from "@/lib/platform/date-range";
 import { hashPassword } from "@/lib/platform-auth/password";
 import { validateEmail, validateFullName, validatePhone, validateTenantUsername } from "@/lib/tenants/rules";
 import { isUuid } from "@/lib/uuid";
@@ -41,6 +42,7 @@ import {
   MANAGEMENT_PAGE_SIZE,
   parseManagementPage,
   SUB_USER_COUNT_CATEGORIES,
+  type EntityStatusCount,
   type ManagementPage,
   type QueryResult,
   type SubUserCountRecords,
@@ -49,6 +51,7 @@ import {
   type SubUserMutationResult,
   type SubUserRow,
   type SubUserSummary,
+  type SubUserWidgetSummary,
 } from "./management-model";
 import {
   checkRoleAssignable,
@@ -198,11 +201,66 @@ function policyRefusal(reason: PolicyDenial, targetType: "user" | "role", target
 async function teamPage(actor: AuthzActor, query: SubUserListQuery): Promise<ManagementPage<SubUserRow>> {
   const store  = storeFor(actor);
   const policy = toPolicyActor(actor);
-  const filter = { audience: "team" as const, q: query.q, status: query.status, roleId: query.roleId };
+  const bounds = toUtcDateRangeBounds({ from: query.from, to: query.to });
+  const filter = {
+    audience: "team" as const,
+    q: query.q,
+    status: query.status,
+    roleId: query.roleId,
+    ...(bounds ? { createdAtRange: bounds } : {}),
+  };
   const total  = await store.countUsers(filter);
   const window = pageWindow(total, query.page);
   const users  = await store.listUsers(filter, window.skip, window.take);
   return { rows: users.map((user) => toRow(policy, user)), total, page: window.page, pageCount: window.pageCount, pageSize: MANAGEMENT_PAGE_SIZE };
+}
+
+/**
+ * Description: Read grouped user status counts for the actor's team in one grouped query.
+ * Input: The actor and optional UTC created-date range filter.
+ * Output: SubUserWidgetSummary with total, active, suspended, and normalized status entries.
+ * Use case: Shared loader behind getSubUserSummary and getSubUserWidgetSummary.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+async function loadSubUserCounts(
+  actor: AuthzActor,
+  dateRange?: DateRangeInput | null,
+): Promise<SubUserWidgetSummary> {
+  const store   = storeFor(actor);
+  const bounds  = toUtcDateRangeBounds(dateRange);
+  const grouped = await store.groupUsersByStatus({
+    audience: "team",
+    ...(bounds ? { createdAtRange: bounds } : {}),
+  });
+
+  // Normalize disabled/suspended into "suspended" while keeping any unexpected status distinct.
+  let active = 0;
+  let suspended = 0;
+  let total = 0;
+  const extraStatuses: EntityStatusCount[] = [];
+  for (const [rawStatus, count] of Object.entries(grouped)) {
+    total += count;
+    if (rawStatus === "active") {
+      active += count;
+    } else if (rawStatus === "disabled" || rawStatus === "suspended") {
+      suspended += count;
+    } else {
+      extraStatuses.push({ status: rawStatus, count });
+    }
+  }
+
+  return {
+    total,
+    active,
+    suspended,
+    statuses: [
+      { status: "active", count: active },
+      { status: "suspended", count: suspended },
+      ...extraStatuses,
+    ],
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -210,7 +268,7 @@ async function teamPage(actor: AuthzActor, query: SubUserListQuery): Promise<Man
 
 /**
  * Description: List one page of the actor's sub-users.
- * Input: The actor and the query (search on name/username/email, status, role filter, page).
+ * Input: The actor and the query (search on name/username/email, status, role filter, optional date range, page).
  * Output: The rows (newest first), total and page count; or forbidden / unavailable.
  *   Platform: every platform owner; tenant: every staff user; customer: the
  *   sub-customers of the actor's main customer.
@@ -231,21 +289,44 @@ export async function listSubUsers(actor: AuthzActor, query: SubUserListQuery): 
 
 /**
  * Description: Count the actor's sub-users for the summary cards.
- * Input: The actor.
+ * Input: The actor and optional UTC date range applied to createdAt.
  * Output: Total, active and suspended (same conditions as the list filters).
  * Use case: Sub-user page summary (each figure opens listSubUserCountRecords).
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-29
  */
-export async function getSubUserSummary(actor: AuthzActor): Promise<QueryResult<SubUserSummary>> {
+export async function getSubUserSummary(
+  actor: AuthzActor,
+  dateRange?: DateRangeInput | null,
+): Promise<QueryResult<SubUserSummary>> {
   if (!holdsPrivilege(actor, "usersView")) return forbidden(actor);
   try {
-    const store     = storeFor(actor);
-    const total     = await store.countUsers({ audience: "team" });
-    const active    = await store.countUsers({ audience: "team", status: "active" });
-    const suspended = await store.countUsers({ audience: "team", status: "suspended" });
+    const { total, active, suspended } = await loadSubUserCounts(actor, dateRange);
     return { ok: true, data: { total, active, suspended } };
+  } catch (error) {
+    logFailure(actor, "counting sub-users", error);
+    return { ok: false, reason: "unavailable", error: LOAD_FAILED_MESSAGE };
+  }
+}
+
+/**
+ * Description: Read grouped sub-user status breakdown for the consolidated Platform Owners widget.
+ * Input: The actor and optional UTC date range applied to createdAt.
+ * Output: SubUserWidgetSummary with dynamic statuses array.
+ * Use case: /platform/users consolidated widget.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+export async function getSubUserWidgetSummary(
+  actor: AuthzActor,
+  dateRange?: DateRangeInput | null,
+): Promise<QueryResult<SubUserWidgetSummary>> {
+  if (!holdsPrivilege(actor, "usersView")) return forbidden(actor);
+  try {
+    const summary = await loadSubUserCounts(actor, dateRange);
+    return { ok: true, data: summary };
   } catch (error) {
     logFailure(actor, "counting sub-users", error);
     return { ok: false, reason: "unavailable", error: LOAD_FAILED_MESSAGE };

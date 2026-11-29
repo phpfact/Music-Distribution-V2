@@ -138,6 +138,9 @@ function roleWhere(filter: RoleFilter): Prisma.PlatformRoleWhereInput {
   }
   if (filter.status && filter.status !== "all") and.push({ status: filter.status });
   if (filter.excludeRoleId) and.push({ id: { not: filter.excludeRoleId } });
+  if (filter.updatedAtRange && (filter.updatedAtRange.gte || filter.updatedAtRange.lt)) {
+    and.push({ updatedAt: filter.updatedAtRange });
+  }
   if (filter.assignable) {
     // Eligibility is applied before COUNT/OFFSET/LIMIT, so later eligible roles remain reachable.
     const custom: Prisma.PlatformRoleWhereInput = {
@@ -174,6 +177,12 @@ function userWhere(filter: UserFilter): Prisma.PlatformOwnerWhereInput {
   if (filter.status === "active") and.push({ status: "active" });
   if (filter.status === "suspended") and.push({ status: { not: "active" } });
   if (filter.roleId) and.push({ roleId: filter.roleId });
+  if (filter.createdAtRange && (filter.createdAtRange.gte || filter.createdAtRange.lt)) {
+    and.push({ createdAt: filter.createdAtRange });
+  }
+  if (filter.roleUpdatedAtRange && (filter.roleUpdatedAtRange.gte || filter.roleUpdatedAtRange.lt)) {
+    and.push({ role: { is: { updatedAt: filter.roleUpdatedAtRange } } });
+  }
   return { AND: and };
 }
 
@@ -411,6 +420,15 @@ export function createPlatformStore(db: ControlDb, actor: PlatformAuthzActor): A
       return db.platformRole.count({ where: roleWhere(filter) });
     },
 
+    async groupRolesByStatus(filter): Promise<Record<string, number>> {
+      const groups = await db.platformRole.groupBy({
+        where: roleWhere(filter),
+        by: ["status"],
+        _count: { _all: true },
+      });
+      return Object.fromEntries(groups.map((group) => [group.status, group._count._all]));
+    },
+
     async findRole(roleId): Promise<StoredRole | null> {
       const row = await db.platformRole.findUnique({ where: { id: roleId }, select: ROLE_SELECT });
       return row ? toStoredRole(row) : null;
@@ -429,6 +447,15 @@ export function createPlatformStore(db: ControlDb, actor: PlatformAuthzActor): A
 
     async countUsers(filter): Promise<number> {
       return db.platformOwner.count({ where: userWhere(filter) });
+    },
+
+    async groupUsersByStatus(filter): Promise<Record<string, number>> {
+      const groups = await db.platformOwner.groupBy({
+        where: userWhere(filter),
+        by: ["status"],
+        _count: { _all: true },
+      });
+      return Object.fromEntries(groups.map((group) => [group.status, group._count._all]));
     },
 
     async findUser(userId): Promise<StoredUser | null> {

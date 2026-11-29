@@ -313,12 +313,14 @@ export type AssignedUserWithRoleView = AssignedUserView & { roleName: string };
  */
 export function AssignedUserRecords({
   loadAssignedUsers,
+  dateRange,
 }: {
-  loadAssignedUsers: (page: number) => Promise<RecordsResult<AssignedUserWithRoleView>>;
+  loadAssignedUsers: (page: number, dateRange?: { from?: string; to?: string }) => Promise<RecordsResult<AssignedUserWithRoleView>>;
+  dateRange?: { from?: string; to?: string };
 }) {
   return (
     <PagedRecords
-      load={loadAssignedUsers}
+      load={(page) => loadAssignedUsers(page, dateRange)}
       empty={<EmptyState size="sm" icon="user" title="No users assigned" description="No user holds a role yet." />}
       render={(rows) => {
         const showEmail = rows.some((row) => row.email !== null);

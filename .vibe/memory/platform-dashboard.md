@@ -124,3 +124,15 @@ permission gate prevented access. No rendered-browser results are claimed.
   clean card copy; `.platform-theme` rules strip box/ring wrappers from
   `StatCard`, `FormSection`, `EmptyState`, `ComingSoon`, and tenant status/history
   icons inside the Platform Owner Panel.
+
+## Date Range Filter & Consolidated Widgets (2026-11-29)
+
+- `/platform/dashboard` accepts `searchParams` (`from`, `to`), defaults to full
+  unrestricted history when dates are empty, and renders `DateRangeFilter`
+  above the `Platform at a glance` section.
+- Replaced the two repetitive tenant `StatCard`s (`Total Tenants` & `Active
+  Tenants`) with `ConsolidatedEntityWidget` (`Tenants`) spanning 2 columns
+  (`Total Tenants`, single grouped status query across all 6 `TenantStatus`
+  values + dynamic unknown statuses, proportional segmented progress bar,
+  no click/drilldown modals), while keeping `Subscription Plans` and `Open
+  Support Requests` `StatCard`s intact.

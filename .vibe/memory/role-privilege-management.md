@@ -1053,3 +1053,18 @@ tenants; Server Actions invoked like Next.js does).
   (`src/lib/authz/sub-user-service.ts`) with
   `holdsAnyPrivilege(actor, ["usersDelete", "usersSuspend"])` so ESLint passes
   repo-wide with zero errors and zero warnings.
+- 2026-11-29 (Platform Date Filter & Consolidated Widgets):
+  - Added single-query grouped status methods (`groupRolesByStatus`,
+    `groupUsersByStatus`) and optional UTC range filters (`updatedAtRange` on
+    `RoleFilter`, `createdAtRange` and `roleUpdatedAtRange` on `UserFilter`) to
+    `AuthzStore`, `PlatformStore`, and `WorkspaceStore`, plus control-plane
+    indexes (`platform_owners_created_at_idx`, `platform_roles_updated_at_idx`).
+  - Added `getRoleWidgetSummary(actor, dateRange)` and `getSubUserWidgetSummary(actor, dateRange)`,
+    and extended `listRoleCountRecords(actor, "users_assigned", page, dateRange)` so
+    `/platform/roles` filters roles on `platform_roles.updated_at` and counts
+    assigned users holding roles matching the date filter.
+  - `/platform/roles` opts into `enableDateFilterAndConsolidatedWidget` on
+    `RolesListScreen`, rendering `DateRangeFilter` + consolidated `Roles`
+    widget (`Total roles`, `Active`, `Disabled`, dynamic statuses) alongside the
+    separate `Users assigned` `StatCard`, without altering Tenant or Customer
+    RBAC pages.

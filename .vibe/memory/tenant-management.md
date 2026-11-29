@@ -441,3 +441,17 @@ CLAUDE.md, and explicitly asked for a secondary menu in Tenant Management.
   username/email. That edit replaces the pending desired identity under the
   same lock/version guard; no-change/non-identity requests still reconcile the
   saved desired identity first. This keeps recovery available through the UI.
+
+## Date Range Filter & Consolidated Tenants Widget (2026-11-29)
+
+- Added UTC calendar date-range filtering (`from`, `to` URL params parsed via
+  `src/lib/platform/date-range.ts`) using half-open UTC bounds `[startOfDayUTC,
+  nextDayAfterEndUTC)` on `tenants.created_at` (indexed via control migration
+  `20261129120000_platform_date_indexes`). Defaults to all records when empty.
+- Added `getTenantWidgetSummary(range)` + `loadTenantWidgetSummary(range)` (one
+  `groupBy` query covering all 6 `TenantStatus` values plus dynamic extra
+  statuses) while keeping `getTenantSummary()` intact for existing contracts.
+- `/platform/tenants` replaces its 4 separate status `StatCard`s with a single
+  display-only `ConsolidatedEntityWidget` (`Tenants`) paired with `DateRangeFilter`;
+  `listTenants`, `tenantListHref`, `tenantFilterHref`, `TenantResults`, and
+  `tenantListDetails` (`TotalBadge`) consistently honor `from` & `to`.

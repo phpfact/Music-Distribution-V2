@@ -191,6 +191,7 @@ model Tenant {
 
   @@index([status])
   @@index([planId])
+  @@index([createdAt])
   @@map("tenants")
 }
 
@@ -390,6 +391,7 @@ model PlatformOwner {
   tenantModules      TenantModuleSetting[]
 
   @@index([roleId])
+  @@index([createdAt])
   @@map("platform_owners")
 }
 
@@ -484,6 +486,7 @@ model PlatformRole {
   permissions PlatformRolePermission[]
   owners      PlatformOwner[]          @relation("PlatformOwnerRole")
 
+  @@index([updatedAt])
   @@map("platform_roles")
 }
 

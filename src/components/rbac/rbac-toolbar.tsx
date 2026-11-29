@@ -75,7 +75,7 @@ export function RbacToolbar({
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-  }, [query.q, query.status, query.role, query.page]);
+  }, [query.q, query.status, query.role, query.from, query.to, query.page]);
 
   // A pending debounce never fires after the toolbar is gone.
   useEffect(() => () => {
@@ -179,7 +179,7 @@ export function RbacToolbar({
           variant="ghost"
           onClick={() => {
             setSearch("");
-            navigate({ q: "", status: "all", role: "" });
+            navigate({ q: "", status: "all", role: "", from: "", to: "" });
           }}
         >
           <XIcon aria-hidden="true" />

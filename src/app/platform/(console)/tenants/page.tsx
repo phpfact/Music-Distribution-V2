@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/table";
 import { AccessDenied } from "@/components/shared";
 import { requirePlatformAccess } from "@/lib/authz/platform";
+import { formatDateRangeSummary, hasDateRangeFilter } from "@/lib/platform/date-range";
 import {
   parseTenantListQuery,
   type TenantListQuery,
@@ -30,14 +31,15 @@ import {
   type TenantListRow,
 } from "@/lib/tenants/service";
 import { Avatar } from "../_components/avatar";
+import { ConsolidatedEntityWidget } from "../_components/consolidated-entity-widget";
 import { CountDetails } from "../_components/count-details";
+import { DateRangeFilter } from "../_components/date-range-filter";
 import { EmptyState } from "../_components/empty-state";
 import { Icon, type IconName } from "../_components/icons";
 import { Notice } from "../_components/notice";
 import { PageHeader } from "../_components/page-header";
 import { SectionedLayout, type SecondaryMenuItem } from "../_components/secondary-menu";
 import { SensitiveValue } from "../_components/sensitive-value";
-import { StatCard } from "../_components/stat-card";
 import { StatusBadge } from "../_components/status-badge";
 import { FOCUS_RING } from "../_components/styles";
 import { getNavItem } from "../navigation";
@@ -46,7 +48,7 @@ import {
   DomainStatusBadge,
   ExistingDatabaseTag,
 } from "./_components/badges";
-import { tenantListDetails, tenantSummaryDetails } from "./_components/count-details-content";
+import { tenantListDetails } from "./_components/count-details-content";
 import {
   TenantListResults,
   TenantListTransition,
@@ -58,13 +60,14 @@ import {
 } from "./_components/tenant-flash";
 import { TenantToolbar } from "./_components/tenant-toolbar";
 import { formatDate } from "./format";
+import { TENANT_STATUS_LABELS } from "./labels";
 import {
   pageRowRange,
   tenantListHref,
   tenantNoticeMessage,
   TENANTS_PATH,
 } from "./list-query";
-import { loadTenantSummary, SUMMARY_UNAVAILABLE } from "./summary";
+import { loadTenantWidgetSummary, SUMMARY_UNAVAILABLE } from "./summary";
 
 export const metadata: Metadata = { title: getNavItem("tenants").label };
 
@@ -106,9 +109,11 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
   const canCreate = access.can("platform.tenants.create");
   const params    = await searchParams;
   const query     = parseTenantListQuery(params);
+  const dateRange = { from: query.from ?? "", to: query.to ?? "" };
+  const rangeLabel = formatDateRangeSummary(dateRange);
   const notice    = tenantNoticeMessage(params.notice);
   const [summary, list] = await Promise.all([
-    loadTenantSummary(),
+    loadTenantWidgetSummary(dateRange),
     listTenants(query),
   ]);
 
@@ -136,54 +141,38 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
 
         <SectionedLayout items={MENU_ITEMS} variant="top" contentClassName="flex flex-col gap-4 sm:gap-5">
           <section id={SECTION_IDS.summary} aria-labelledby="tenant-summary">
-            <h2 id="tenant-summary" className="sr-only">
-              Tenant summary
-            </h2>
-            {/* Real figures only: when they can't be read, each card says so.
-                Every figure opens the exact tenants it counts. */}
-            <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <StatCard
-                label="Total tenants"
-                icon="building-2"
-                value={summary?.total ?? null}
-                note={
-                  summary ? "Registered on your platform" : SUMMARY_UNAVAILABLE
-                }
-                details={summary ? tenantSummaryDetails("all", summary) : undefined}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id="tenant-summary" className="text-sm font-semibold text-fg">
+                  Overview
+                </h2>
+                {rangeLabel ? (
+                  <p className="text-xs text-fg-muted">
+                    Filtered by created date: {rangeLabel}
+                  </p>
+                ) : null}
+              </div>
+              <DateRangeFilter
+                basePath={TENANTS_PATH}
+                from={dateRange.from}
+                to={dateRange.to}
+                preservedParams={{
+                  q: query.q || undefined,
+                  status: query.status !== "all" ? query.status : undefined,
+                }}
+                ariaLabel="Filter tenants by date range"
               />
-              <StatCard
-                label="Active"
-                icon="activity"
-                value={summary?.active ?? null}
-                note={summary ? "Accounts marked active" : SUMMARY_UNAVAILABLE}
-                details={summary ? tenantSummaryDetails("active", summary) : undefined}
-              />
-              <StatCard
-                label="Suspended"
-                icon="ban"
-                value={summary?.suspended ?? null}
-                note={
-                  summary ? "Access currently suspended" : SUMMARY_UNAVAILABLE
-                }
-                details={summary ? tenantSummaryDetails("suspended", summary) : undefined}
-              />
-              <StatCard
-                label="Pending setup"
-                icon="clock"
-                value={summary?.pendingSetup ?? null}
-                note={
-                  !summary ? (
-                    SUMMARY_UNAVAILABLE
-                  ) : summary.failed > 0 ? (
-                    // The failed figure is a count too: it opens the failed tenants.
-                    <FailedNote failed={summary.failed} details={tenantSummaryDetails("failed", summary)} />
-                  ) : (
-                    "Awaiting provisioning"
-                  )
-                }
-                details={summary ? tenantSummaryDetails("setup", summary) : undefined}
-              />
-            </dl>
+            </div>
+            <ConsolidatedEntityWidget
+              title="Tenants"
+              totalLabel="Total tenants"
+              icon="building-2"
+              total={summary?.total ?? null}
+              statuses={summary?.statuses ?? null}
+              statusLabels={TENANT_STATUS_LABELS}
+              subtitle={rangeLabel || undefined}
+              unavailableNote={SUMMARY_UNAVAILABLE}
+            />
           </section>
 
           <Card
@@ -206,7 +195,7 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
                 <TotalBadge query={query} list={list} />
               </div>
               <p className="text-xs text-fg-subtle">
-                {query.q || query.status !== "all"
+                {query.q || query.status !== "all" || hasDateRangeFilter(dateRange)
                   ? "Filtered results"
                   : "All registered tenants"}{" "}
                 · Newest first
@@ -252,36 +241,6 @@ function TotalBadge({ query, list }: { query: TenantListQuery; list: TenantListP
   );
 }
 
-/**
- * Description: Show the "N failed" note of the Pending setup card as a count button.
- * Input: The number of failed setups and that figure's details.
- * Output: A destructive-coloured button that opens the failed tenants.
- * Use case: The Pending setup summary card when at least one setup failed.
- * Author: Mr. Sachin Sharma
- * Created: 2026-10-15
- * Last modified: 2026-10-15
- */
-function FailedNote({
-  failed,
-  details,
-}: {
-  failed: number;
-  details: ReturnType<typeof tenantSummaryDetails>;
-}) {
-  return (
-    <CountDetails
-      label={`${failed} failed setups. Show the tenants.`}
-      title={details.title}
-      description={details.description}
-      calculation={details.calculation}
-      records={details.records}
-      className="text-xs font-medium text-destructive"
-    >
-      {failed} failed
-    </CountDetails>
-  );
-}
-
 // ---------------------------------------------------------------------------
 
 /**
@@ -307,7 +266,7 @@ function TenantResults({
   can: TenantRowPermissions;
   canCreate: boolean;
 }) {
-  const filtered = query.q !== "" || query.status !== "all";
+  const filtered = query.q !== "" || query.status !== "all" || hasDateRangeFilter(query);
 
   if (list.total === 0) {
     return filtered ? (

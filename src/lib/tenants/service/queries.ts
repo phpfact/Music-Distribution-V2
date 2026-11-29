@@ -12,6 +12,12 @@ import { getEnv } from "@/lib/env";
 import { describeError } from "@/lib/platform-auth/session";
 import { isProvisioningRunning, provisioningPlan } from "@/lib/provisioning";
 import {
+  type DateRangeBounds,
+  type DateRangeInput,
+  toUtcDateRangeBounds,
+  validateDateRange,
+} from "@/lib/platform/date-range";
+import {
   escapeLikePattern,
   type TenantCountCategory,
   type TenantCountSource,
@@ -41,6 +47,31 @@ export type TenantSummary = {
   pendingSetup: number;
   failed: number;
 };
+
+export type TenantStatusCountEntry = {
+  status: string;
+  count: number;
+};
+
+export type TenantWidgetSummary = {
+  total: number;
+  active: number;
+  pending: number;
+  provisioning: number;
+  failed: number;
+  suspended: number;
+  deprovisioning: number;
+  statuses: TenantStatusCountEntry[];
+};
+
+const KNOWN_TENANT_STATUSES: readonly TenantStatus[] = [
+  "active",
+  "pending",
+  "provisioning",
+  "failed",
+  "suspended",
+  "deprovisioning",
+];
 
 /**
  * Description: Count the tenants per status for the summary widgets.
@@ -76,6 +107,57 @@ export async function getTenantSummary(): Promise<TenantSummary> {
     suspended: count("suspended"),
     pendingSetup: count("pending") + count("provisioning") + count("failed"),
     failed: count("failed"),
+  };
+}
+
+/**
+ * Description: Count tenants grouped by every individual status with optional UTC created-date filtering.
+ * Input: Optional DateRangeInput (`from`, `to`).
+ * Output: Consolidated status counts across all known statuses plus any unexpected status returned by PostgreSQL.
+ * Use case: Consolidated Tenants widget on Platform Dashboard and Tenants directory pages.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+export async function getTenantWidgetSummary(
+  range?: DateRangeInput | null,
+): Promise<TenantWidgetSummary> {
+  const bounds = toUtcDateRangeBounds(range);
+  const where: Prisma.TenantWhereInput = bounds ? { createdAt: bounds } : {};
+  const groups = await getControlDb().tenant.groupBy({
+    where,
+    by: ["status"],
+    _count: { _all: true },
+  });
+
+  const countsByStatus = new Map<string, number>();
+  let total = 0;
+  for (const group of groups) {
+    countsByStatus.set(group.status, group._count._all);
+    total += group._count._all;
+  }
+
+  // Emit all known statuses in fixed order, then append any unknown/new status dynamically.
+  const seen = new Set<string>(KNOWN_TENANT_STATUSES);
+  const statuses: TenantStatusCountEntry[] = KNOWN_TENANT_STATUSES.map((status) => ({
+    status,
+    count: countsByStatus.get(status) ?? 0,
+  }));
+  for (const [status, count] of countsByStatus.entries()) {
+    if (!seen.has(status)) {
+      statuses.push({ status, count });
+    }
+  }
+
+  return {
+    total,
+    active: countsByStatus.get("active") ?? 0,
+    pending: countsByStatus.get("pending") ?? 0,
+    provisioning: countsByStatus.get("provisioning") ?? 0,
+    failed: countsByStatus.get("failed") ?? 0,
+    suspended: countsByStatus.get("suspended") ?? 0,
+    deprovisioning: countsByStatus.get("deprovisioning") ?? 0,
+    statuses,
   };
 }
 
@@ -197,13 +279,31 @@ function searchCondition(q: string, baseDomain: string): Prisma.Sql {
 }
 
 /**
+ * Description: Build the SQL condition for UTC created_at filtering using half-open [gte, lt) bounds.
+ * Input: Optional DateRangeBounds.
+ * Output: SQL predicate on t.created_at, or TRUE when unrestricted.
+ * Use case: queryTenantPage so listTenants and summary queries use identical UTC boundaries.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+function createdAtCondition(bounds?: DateRangeBounds): Prisma.Sql {
+  if (bounds?.gte && bounds?.lt) {
+    return Prisma.sql`(t.created_at >= ${bounds.gte} AND t.created_at < ${bounds.lt})`;
+  }
+  if (bounds?.gte) return Prisma.sql`t.created_at >= ${bounds.gte}`;
+  if (bounds?.lt) return Prisma.sql`t.created_at < ${bounds.lt}`;
+  return Prisma.sql`TRUE`;
+}
+
+/**
  * Description: Re-apply the bounds of parseTenantListQuery (callers may pass anything).
  * Input: A list query from any caller.
- * Output: The query with a trimmed search (≤100 characters), a known status and a page 1–10000.
+ * Output: The query with a trimmed search (≤100 characters), a known status, valid date range and page 1–10000.
  * Use case: listTenants, before the values reach SQL.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-29
  */
 function boundedQuery(query: TenantListQuery): TenantListQuery {
   const q      = typeof query.q === "string" ? query.q.trim().slice(0, TENANT_SEARCH_MAX_LENGTH).trim() : "";
@@ -212,34 +312,43 @@ function boundedQuery(query: TenantListQuery): TenantListQuery {
     Number.isInteger(query.page) && query.page >= 1 && query.page <= TENANT_LIST_MAX_PAGE
       ? query.page
       : 1;
-  return { q, status, page };
+  const checkedRange = validateDateRange({ from: query.from, to: query.to });
+  const range        = checkedRange.ok ? checkedRange.value : { from: "", to: "" };
+  return {
+    q,
+    status,
+    page,
+    ...(range.from ? { from: range.from } : {}),
+    ...(range.to ? { to: range.to } : {}),
+  };
 }
 
 /**
- * Description: Read one page of tenants for the directory's search and status filter.
- * Input: The list query (search text, status filter, page); re-bounded here.
+ * Description: Read one page of tenants for the directory's search, status and date filter.
+ * Input: The list query (search text, status filter, optional date range, page); re-bounded here.
  * Output: The page's rows (newest first), the total for the same filters and the page count.
  * Use case: The tenant directory and the details dialog of its result total.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-29
  */
 export async function listTenants(query: TenantListQuery): Promise<TenantListPage> {
-  const { q, status, page } = boundedQuery(query);
-  return queryTenantPage(STATUS_CONDITIONS[status], q, page);
+  const bounded = boundedQuery(query);
+  const bounds  = toUtcDateRangeBounds({ from: bounded.from, to: bounded.to });
+  return queryTenantPage(STATUS_CONDITIONS[bounded.status], bounded.q, bounded.page, bounds);
 }
 
 /**
  * Description: Read one page of the tenants behind a count shown in the console.
  * Input: The count's source (a summary figure, or the directory total with its
- *   search and status) and the page number (bounded here).
+ *   search, status and date bounds) and the page number (bounded here).
  * Output: The page's rows (newest first), the total and the page count. For a
  *   summary figure the total equals that figure in getTenantSummary.
  * Use case: The count-details dialogs (CLAUDE.md count transparency): dashboard
  *   and directory summary cards, the "failed" note and the directory total.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-29
  */
 export async function listTenantCountRecords(
   source: TenantCountSource,
@@ -247,7 +356,13 @@ export async function listTenantCountRecords(
 ): Promise<TenantListPage> {
   // The directory total uses exactly the directory's own query.
   if (source.kind === "list") {
-    return listTenants({ q: source.q, status: source.status, page });
+    return listTenants({
+      q: source.q,
+      status: source.status,
+      page,
+      ...(source.from ? { from: source.from } : {}),
+      ...(source.to ? { to: source.to } : {}),
+    });
   }
   // A summary figure: its fixed status group, no search.
   const bounded = boundedQuery({ q: "", status: "all", page });
@@ -256,17 +371,18 @@ export async function listTenantCountRecords(
 
 /**
  * Description: Run the paged tenant query shared by the directory and the count dialogs.
- * Input: A fixed status condition (never request text), the bounded search text and page.
+ * Input: A fixed status condition (never request text), bounded search text, page, and optional UTC date bounds.
  * Output: The rows mapped to DTOs (no secrets), the total, the page and the page count.
  * Use case: listTenants and listTenantCountRecords, so both read tenants the same way.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-29
  */
 async function queryTenantPage(
   statusCondition: Prisma.Sql,
   q: string,
   page: number,
+  dateBounds?: DateRangeBounds,
 ): Promise<TenantListPage> {
   const { platformBaseDomain } = getEnv();
 
@@ -276,7 +392,7 @@ async function queryTenantPage(
     FROM tenants t
     LEFT JOIN tenant_domains sd ON sd.tenant_id = t.id AND sd.type = 'subdomain'
     LEFT JOIN tenant_domains cd ON cd.tenant_id = t.id AND cd.type = 'custom'
-    WHERE ${statusCondition} AND ${searchCondition(q, platformBaseDomain)}`;
+    WHERE ${statusCondition} AND ${searchCondition(q, platformBaseDomain)} AND ${createdAtCondition(dateBounds)}`;
   const offset = (page - 1) * TENANT_LIST_PAGE_SIZE;
 
   // Step 2: count and page in one transaction, so a page and its "of n" come

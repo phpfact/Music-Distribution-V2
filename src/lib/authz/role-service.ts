@@ -16,6 +16,7 @@ import "server-only";
  * Server Actions stay thin: authorize → build the actor → call one function.
  */
 import type { AuditMetadata } from "@/lib/audit";
+import { toUtcDateRangeBounds, type DateRangeInput } from "@/lib/platform/date-range";
 import { isUuid } from "@/lib/uuid";
 import type { AuthzActor } from "./actor";
 import { toPolicyActor } from "./actor";
@@ -41,6 +42,7 @@ import {
   ROLE_COUNT_CATEGORIES,
   type AssignableRoleOption,
   type AssignedUserRow,
+  type EntityStatusCount,
   type ManagementPage,
   type QueryResult,
   type RoleCountCategory,
@@ -53,6 +55,7 @@ import {
   type RoleListRow,
   type RoleMutationResult,
   type RoleSummary,
+  type RoleWidgetSummary,
 } from "./management-model";
 import {
   checkRoleAssignable,
@@ -189,9 +192,20 @@ function detailModules(actor: PolicyActor, role: StoredRole): RoleDetailsModule[
  * Created: 2026-10-16
  * Last modified: 2026-10-16
  */
-async function assignedUserPage(actor: AuthzActor, roleId: string | null, requestedPage: number): Promise<ManagementPage<AssignedUserRow>> {
+async function assignedUserPage(
+  actor: AuthzActor,
+  roleId: string | null,
+  requestedPage: number,
+  dateRange?: DateRangeInput | null,
+): Promise<ManagementPage<AssignedUserRow>> {
   const store  = storeFor(actor);
-  const filter = { audience: "role_holders" as const, assignedOnly: true, roleId };
+  const bounds = toUtcDateRangeBounds(dateRange);
+  const filter = {
+    audience: "role_holders" as const,
+    assignedOnly: true,
+    roleId,
+    ...(bounds ? { roleUpdatedAtRange: bounds } : {}),
+  };
   const total  = await store.countUsers(filter);
   const window = pageWindow(total, requestedPage);
   const users  = await store.listUsers(filter, window.skip, window.take);
@@ -199,22 +213,75 @@ async function assignedUserPage(actor: AuthzActor, roleId: string | null, reques
 }
 
 /**
- * Description: Read one page of roles of this scope with a status filter.
- * Input: The actor, the search text, the status filter and the page.
+ * Description: Read one page of roles of this scope with status and optional updatedAt date range filter.
+ * Input: The actor and list query (search, status, page, optional `from`/`to` dates).
  * Output: The page of role list rows.
  * Use case: listRoles and the role count popups.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-29
  */
 async function rolePage(actor: AuthzActor, query: RoleListQuery): Promise<ManagementPage<RoleListRow>> {
   const store  = storeFor(actor);
   const policy = toPolicyActor(actor);
-  const filter = { q: query.q, status: query.status };
+  const bounds = toUtcDateRangeBounds({ from: query.from, to: query.to });
+  const filter = {
+    q: query.q,
+    status: query.status,
+    ...(bounds ? { updatedAtRange: bounds } : {}),
+  };
   const total  = await store.countRoles(filter);
   const window = pageWindow(total, query.page);
   const roles  = await store.listRoles(filter, window.skip, window.take);
   return { rows: roles.map((role) => toListRow(policy, role)), total, page: window.page, pageCount: window.pageCount, pageSize: MANAGEMENT_PAGE_SIZE };
+}
+
+const KNOWN_ROLE_STATUSES: readonly string[] = ["active", "disabled"];
+
+/**
+ * Description: Read grouped role status counts and assigned user count in minimal database queries.
+ * Input: The actor and optional UTC updated-date range filter.
+ * Output: RoleWidgetSummary containing total, active, disabled, usersAssigned and ordered status counts.
+ * Use case: Shared loader behind getRoleSummary and getRoleWidgetSummary.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+async function loadRoleCounts(
+  actor: AuthzActor,
+  dateRange?: DateRangeInput | null,
+): Promise<RoleWidgetSummary> {
+  const store  = storeFor(actor);
+  const bounds = toUtcDateRangeBounds(dateRange);
+  const [grouped, usersAssigned] = await Promise.all([
+    store.groupRolesByStatus(bounds ? { updatedAtRange: bounds } : {}),
+    store.countUsers({
+      audience: "role_holders",
+      assignedOnly: true,
+      ...(bounds ? { roleUpdatedAtRange: bounds } : {}),
+    }),
+  ]);
+
+  const seen = new Set<string>(KNOWN_ROLE_STATUSES);
+  const statuses: EntityStatusCount[] = KNOWN_ROLE_STATUSES.map((status) => ({
+    status,
+    count: grouped[status] ?? 0,
+  }));
+  let total = 0;
+  for (const [status, count] of Object.entries(grouped)) {
+    total += count;
+    if (!seen.has(status)) {
+      statuses.push({ status, count });
+    }
+  }
+
+  return {
+    total,
+    active: grouped.active ?? 0,
+    disabled: grouped.disabled ?? 0,
+    usersAssigned,
+    statuses,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +289,7 @@ async function rolePage(actor: AuthzActor, query: RoleListQuery): Promise<Manage
 
 /**
  * Description: List one page of the roles of the actor's scope.
- * Input: The actor and the list query (search on name/description, status, page).
+ * Input: The actor and the list query (search on name/description, status, optional date range, page).
  * Output: The rows (master first, then name, then id), total, page count and
  *   the domain's active privilege count for "All (N)"; or forbidden / unavailable.
  * Use case: The roles list pages of the three panels (needs *.roles.view).
@@ -243,22 +310,20 @@ export async function listRoles(actor: AuthzActor, query: RoleListQuery): Promis
 
 /**
  * Description: Count the roles of the actor's scope for the summary cards.
- * Input: The actor.
- * Output: Total, active, disabled roles and the users holding a role of the scope.
+ * Input: The actor and optional UTC date range applied to role updatedAt.
+ * Output: Total, active, disabled roles and the users holding matching roles.
  * Use case: Roles page summary (each figure opens listRoleCountRecords).
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-29
  */
-export async function getRoleSummary(actor: AuthzActor): Promise<QueryResult<RoleSummary>> {
+export async function getRoleSummary(
+  actor: AuthzActor,
+  dateRange?: DateRangeInput | null,
+): Promise<QueryResult<RoleSummary>> {
   if (!holdsPrivilege(actor, "rolesView")) return forbidden(actor);
   try {
-    const store = storeFor(actor);
-    // One readable count per figure, with the same conditions as the list filters.
-    const total         = await store.countRoles({});
-    const active        = await store.countRoles({ status: "active" });
-    const disabled      = await store.countRoles({ status: "disabled" });
-    const usersAssigned = await store.countUsers({ audience: "role_holders", assignedOnly: true });
+    const { total, active, disabled, usersAssigned } = await loadRoleCounts(actor, dateRange);
     return { ok: true, data: { total, active, disabled, usersAssigned } };
   } catch (error) {
     logFailure(actor, "counting roles", error);
@@ -267,19 +332,42 @@ export async function getRoleSummary(actor: AuthzActor): Promise<QueryResult<Rol
 }
 
 /**
+ * Description: Read grouped role status breakdown plus assigned-user count for the consolidated Roles widget.
+ * Input: The actor and optional UTC date range applied to role updatedAt.
+ * Output: RoleWidgetSummary with dynamic statuses array and usersAssigned metric.
+ * Use case: Platform Owner Roles & Privileges page consolidated widget.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+export async function getRoleWidgetSummary(
+  actor: AuthzActor,
+  dateRange?: DateRangeInput | null,
+): Promise<QueryResult<RoleWidgetSummary>> {
+  if (!holdsPrivilege(actor, "rolesView")) return forbidden(actor);
+  try {
+    const summary = await loadRoleCounts(actor, dateRange);
+    return { ok: true, data: summary };
+  } catch (error) {
+    logFailure(actor, "counting roles", error);
+    return { ok: false, reason: "unavailable", error: LOAD_FAILED_MESSAGE };
+  }
+}
+
+/**
  * Description: List the exact records behind one roles summary figure.
- * Input: The actor, the category (total / active / disabled / users_assigned;
- *   untrusted) and the page (untrusted).
+ * Input: The actor, category (total / active / disabled / users_assigned), page, and optional dateRange for filtered role holders.
  * Output: A page of roles or of assigned users, plus the calculation text.
  * Use case: CountDetails popups of the roles page.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-29
  */
 export async function listRoleCountRecords(
   actor: AuthzActor,
   category: unknown,
   page: unknown,
+  dateRange?: DateRangeInput | null,
 ): Promise<QueryResult<RoleCountRecords>> {
   if (!holdsPrivilege(actor, "rolesView")) return forbidden(actor);
   const known = ROLE_COUNT_CATEGORIES.find((candidate) => candidate === category);
@@ -287,7 +375,7 @@ export async function listRoleCountRecords(
   const requestedPage = parseManagementPage(page);
   try {
     if (known === "users_assigned") {
-      const users = await assignedUserPage(actor, null, requestedPage);
+      const users = await assignedUserPage(actor, null, requestedPage, dateRange);
       return {
         ok: true,
         data: {

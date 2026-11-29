@@ -14,7 +14,8 @@ import { recordAudit, type AuditAction, type AuditMetadata } from "@/lib/audit";
 import { MASTER_SYSTEM_KEYS } from "@/lib/authz/catalog";
 import { getControlDb } from "@/lib/db/control";
 import type { TenantDb } from "@/lib/db/tenant";
-import type { Prisma } from "@/generated/prisma/tenant/client";
+import { Prisma } from "@/generated/prisma/tenant/client";
+import { toUtcDateRangeBounds, type DateRangeBounds, type DateRangeInput } from "@/lib/platform/date-range";
 import { hashPassword, verifyPassword } from "@/lib/platform-auth/password";
 import { describeError } from "@/lib/platform-auth/session";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -31,12 +32,14 @@ import {
   type RegistrationListQuery,
   type RegistrationPage,
   type RegistrationRow,
+  type RegistrationStatusCount,
   type RegistrationSummary,
+  type RegistrationWidgetSummary,
   type SignupFieldErrors,
   type ValidSignup,
 } from "./rules";
 
-export type { RegistrationPage, RegistrationRow, RegistrationSummary } from "./rules";
+export type { RegistrationPage, RegistrationRow, RegistrationSummary, RegistrationWidgetSummary } from "./rules";
 
 // Every write that can claim an email or username (sign-up, approval and the
 // sub-user service) serializes on the shared identity lock (./identity.ts).
@@ -222,21 +225,56 @@ function searchWhere(q: string): Prisma.CustomerRegistrationWhereInput {
   };
 }
 
+/**
+ * Description: Build the Prisma date filter predicate on registration `createdAt`.
+ * Input: Optional DateRangeBounds.
+ * Output: Prisma where filter on createdAt, or `{}` when unrestricted.
+ * Use case: listRegistrations.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+function dateWhere(bounds?: DateRangeBounds): Prisma.CustomerRegistrationWhereInput {
+  if (!bounds || (!bounds.gte && !bounds.lt)) return {};
+  return { createdAt: bounds };
+}
+
+/**
+ * Description: Build the SQL date predicate for grouped registration counts.
+ * Input: Optional DateRangeBounds.
+ * Output: SQL condition on r.created_at matching [gte, lt).
+ * Use case: loadRegistrationCounts.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+function createdAtSql(bounds?: DateRangeBounds): Prisma.Sql {
+  if (bounds?.gte && bounds?.lt) {
+    return Prisma.sql`(r.created_at >= ${bounds.gte} AND r.created_at < ${bounds.lt})`;
+  }
+  if (bounds?.gte) return Prisma.sql`r.created_at >= ${bounds.gte}`;
+  if (bounds?.lt) return Prisma.sql`r.created_at < ${bounds.lt}`;
+  return Prisma.sql`TRUE`;
+}
+
 // ---------------------------------------------------------------------------
 // Lists and counts (database-level filtering, search and pagination)
 
 /**
  * Description: List one page of a tenant's registrations.
- * Input: The tenant database and the list query (search, status, page).
+ * Input: The tenant database and the list query (search, status, optional date range, page).
  * Output: The rows (newest first), the total and the page count; a page beyond
  *   the end shows the last page.
  * Use case: The registrations pages and the count-details popups.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-29
  */
 export async function listRegistrations(db: TenantDb, query: RegistrationListQuery): Promise<RegistrationPage> {
-  const where: Prisma.CustomerRegistrationWhereInput = { AND: [statusWhere(query.status), searchWhere(query.q)] };
+  const bounds = toUtcDateRangeBounds({ from: query.from, to: query.to });
+  const where: Prisma.CustomerRegistrationWhereInput = {
+    AND: [statusWhere(query.status), searchWhere(query.q), dateWhere(bounds)],
+  };
 
   // Step 1: how many match (decides the page count).
   const total     = await db.customerRegistration.count({ where });
@@ -256,21 +294,92 @@ export async function listRegistrations(db: TenantDb, query: RegistrationListQue
 }
 
 /**
+ * Description: Aggregate registration status counts in a single grouped query with optional date filter.
+ * Input: Tenant database client and optional UTC created-date filter.
+ * Output: RegistrationWidgetSummary containing pending, active, suspended, rejected, total, and dynamic status breakdown.
+ * Use case: Shared loader behind getRegistrationSummary and getRegistrationWidgetSummary.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+async function loadRegistrationCounts(
+  db: TenantDb,
+  dateRange?: DateRangeInput | null,
+): Promise<RegistrationWidgetSummary> {
+  const bounds = toUtcDateRangeBounds(dateRange);
+  const groups = await db.$queryRaw<
+    { reg_status: string; user_status: string | null; count: number }[]
+  >`
+    SELECT r.status::text AS reg_status, u.status::text AS user_status, count(*)::int AS count
+    FROM customer_registrations r
+    LEFT JOIN users u ON u.id = r.user_id
+    WHERE ${createdAtSql(bounds)}
+    GROUP BY r.status, u.status`;
+
+  let pending = 0;
+  let active = 0;
+  let suspended = 0;
+  let rejected = 0;
+  let total = 0;
+  const extraCounts = new Map<string, number>();
+
+  for (const row of groups) {
+    const count = row.count;
+    total += count;
+    if (row.reg_status === "pending") {
+      pending += count;
+    } else if (row.reg_status === "rejected") {
+      rejected += count;
+    } else if (row.reg_status === "approved") {
+      if (row.user_status === "active") active += count;
+      else suspended += count;
+    } else {
+      extraCounts.set(row.reg_status, (extraCounts.get(row.reg_status) ?? 0) + count);
+    }
+  }
+
+  const statuses: RegistrationStatusCount[] = [
+    { status: "pending", count: pending },
+    { status: "active", count: active },
+    { status: "suspended", count: suspended },
+    { status: "rejected", count: rejected },
+    ...Array.from(extraCounts.entries()).map(([status, count]) => ({ status, count })),
+  ];
+
+  return { pending, active, suspended, rejected, total, statuses };
+}
+
+/**
  * Description: Count a tenant's registrations by status.
- * Input: The tenant database.
+ * Input: The tenant database and optional UTC created-date filter.
  * Output: Pending, active, suspended and rejected counts and their total.
  * Use case: Summary cards (each opens the exact records) and the tenant dashboard.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-29
  */
-export async function getRegistrationSummary(db: TenantDb): Promise<RegistrationSummary> {
-  // One readable count per figure, with the same conditions as the list filters.
-  const pending   = await db.customerRegistration.count({ where: statusWhere("pending") });
-  const active    = await db.customerRegistration.count({ where: statusWhere("active") });
-  const suspended = await db.customerRegistration.count({ where: statusWhere("suspended") });
-  const rejected  = await db.customerRegistration.count({ where: statusWhere("rejected") });
-  return { pending, active, suspended, rejected, total: pending + active + suspended + rejected };
+export async function getRegistrationSummary(
+  db: TenantDb,
+  dateRange?: DateRangeInput | null,
+): Promise<RegistrationSummary> {
+  const { pending, active, suspended, rejected, total } = await loadRegistrationCounts(db, dateRange);
+  return { pending, active, suspended, rejected, total };
+}
+
+/**
+ * Description: Read grouped registration status counts including dynamic status breakdown for the consolidated widget.
+ * Input: Tenant database client and optional UTC created-date filter.
+ * Output: RegistrationWidgetSummary.
+ * Use case: Platform Owner tenant Customer Registrations consolidated widget.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+export async function getRegistrationWidgetSummary(
+  db: TenantDb,
+  dateRange?: DateRangeInput | null,
+): Promise<RegistrationWidgetSummary> {
+  return loadRegistrationCounts(db, dateRange);
 }
 
 /**

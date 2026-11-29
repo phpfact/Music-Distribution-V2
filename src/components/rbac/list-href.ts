@@ -5,6 +5,8 @@
  * use the same helpers on the server.
  */
 
+import { applyDateRangeSearchParams, parseDateRangeParams } from "@/lib/platform/date-range";
+
 /** The status filter values of a directory ("all" = no filter). */
 export type RbacStatusFilter = "all" | "active" | "disabled";
 
@@ -17,6 +19,10 @@ export type RbacListQuery = {
   role: string;
   /** 1-based page. */
   page: number;
+  /** Optional UTC start date (`YYYY-MM-DD`). */
+  from?: string;
+  /** Optional UTC end date (`YYYY-MM-DD`). */
+  to?: string;
 };
 
 /** The longest search text a directory accepts. */
@@ -61,42 +67,51 @@ export function parseRbacListQuery(params: Record<string, string | string[] | un
 
   const status: RbacStatusFilter = raw === "active" || raw === "disabled" ? raw : "all";
 
-  // Step 2: role id (validated by the server) and a clamped page number.
+  // Step 2: role id (validated by the server), clamped page number, and optional UTC date bounds.
   const role   = firstParam(params.role).trim().slice(0, 64);
   const parsed = Number.parseInt(firstParam(params.page), 10);
   const page   = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), RBAC_MAX_PAGE) : 1;
-  return { q, status, role, page };
+  const range  = parseDateRangeParams(params);
+  return {
+    q,
+    status,
+    role,
+    page,
+    ...(range.from ? { from: range.from } : {}),
+    ...(range.to ? { to: range.to } : {}),
+  };
 }
 
 /**
  * Description: Build the URL of a directory state.
  * Input: The list page's path and the (partial) query.
- * Output: The path with only non-default parameters (q, status, role, page).
+ * Output: The path with only non-default parameters (q, status, role, from, to, page).
  * Use case: Toolbar, pagination links and "Clear filters".
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-29
  */
 export function rbacListHref(basePath: string, query: Partial<RbacListQuery>): string {
   const params = new URLSearchParams();
   if (query.q) params.set("q", query.q);
   if (query.status && query.status !== "all") params.set("status", query.status);
   if (query.role) params.set("role", query.role);
+  applyDateRangeSearchParams(params, query);
   if (query.page && query.page > 1) params.set("page", String(query.page));
   const search = params.toString();
   return search ? `${basePath}?${search}` : basePath;
 }
 
 /**
- * Description: Tell whether a query narrows the list (search or filters set).
+ * Description: Tell whether a query narrows the list (search, status, role or date filter set).
  * Input: The query.
- * Output: True when a search, a status other than "all" or a role is set.
+ * Output: True when a search, a status other than "all", a role, or a date bound is set.
  * Use case: Choosing between the "nothing yet" and "no match" empty states,
  *   and showing "Clear filters".
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-29
  */
 export function hasRbacFilters(query: RbacListQuery): boolean {
-  return query.q !== "" || query.status !== "all" || query.role !== "";
+  return query.q !== "" || query.status !== "all" || query.role !== "" || Boolean(query.from || query.to);
 }

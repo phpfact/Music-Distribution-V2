@@ -172,3 +172,14 @@
 - AUD-20261017-011: selecting a status, Clear filters, or navigating to an
   externally changed query invalidates the pending search debounce. A stale
   callback cannot restore an earlier search/status after the newer choice.
+
+## Platform Date Filter & Consolidated Widget (2026-11-29)
+
+- `/platform/tenants/[id]/registrations` now pairs `DateRangeFilter` (on
+  `customer_registrations.created_at`) with a single display-only
+  `ConsolidatedEntityWidget` (`Customer Registrations`, grouped counts from one
+  `GROUP BY` query via `getRegistrationWidgetSummary`), while keeping
+  `/tenant/registrations` (`RegistrationSummaryCards`) unchanged.
+- Extended `RegistrationListQuery`, `parseRegistrationListQuery`, `listRegistrations`,
+  `registrationListHref`, `RegistrationToolbar`, and `RegistrationList` empty
+  state to preserve and reset `from`/`to` UTC bounds cleanly.

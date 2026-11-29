@@ -38,7 +38,7 @@ export type RoleScreenActions = {
   /** `*.roles.view`: the roles behind Total / Active / Disabled, paged. */
   loadRoles: (filter: RbacStatusFilter, page: number) => Promise<RecordsResult<RoleRowView>>;
   /** `*.roles.view`: the users behind "Users assigned", paged. */
-  loadAssignedUsers: (page: number) => Promise<RecordsResult<AssignedUserWithRoleView>>;
+  loadAssignedUsers: (page: number, dateRange?: { from?: string; to?: string }) => Promise<RecordsResult<AssignedUserWithRoleView>>;
   /** `*.roles.create`: the role editor's create action. */
   create: (state: RoleFormState, formData: FormData) => Promise<RoleFormState>;
   /** `*.roles.edit`: the role editor's save action (role id bound on the server). */
