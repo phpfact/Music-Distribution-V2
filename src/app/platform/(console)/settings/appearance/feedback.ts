@@ -13,7 +13,7 @@ export const APPEARANCE_NOTICES = {
   "appearance-personal-applied": "Your appearance is saved. Only your account was updated.",
   "appearance-global-applied": "The platform default and your appearance are saved. Other accounts’ personal overrides are preserved.",
   "appearance-personal-reset": "Your personal override was removed. You now use the platform default.",
-  "appearance-global-reset": "The platform default was reset to Light, Neutral, and Default Width. All personal overrides are preserved.",
+  "appearance-global-reset": "The platform default was reset to Dark, Neutral, and Default Width. All personal overrides are preserved.",
 } as const;
 
 export type AppearanceNoticeCode = keyof typeof APPEARANCE_NOTICES;

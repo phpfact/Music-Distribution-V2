@@ -142,7 +142,7 @@ export function TenantToolbar({ q, status }: TenantToolbarProps) {
           autoComplete="off"
           spellCheck={false}
           aria-controls="tenant-results"
-          className="bg-background/50 pl-9 pr-9"
+          className="pl-9 pr-9"
         />
         <span className="pointer-events-none absolute top-1/2 right-3 grid size-4 -translate-y-1/2 place-items-center text-primary">
           {pending ? <Spinner /> : null}
@@ -157,7 +157,7 @@ export function TenantToolbar({ q, status }: TenantToolbarProps) {
           value={status}
           onChange={(event) => onStatusChange(event.target.value)}
           aria-controls="tenant-results"
-          className="bg-background/50 sm:w-44"
+          className="sm:w-44"
         >
           <NativeSelectOption value="all">All statuses</NativeSelectOption>
           <NativeSelectOptGroup label="Account status">

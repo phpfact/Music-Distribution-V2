@@ -28,7 +28,12 @@
   --canvas: #ffffff;
   --surface: #ffffff;
   --surface-2: #f5f5f5;
+  --surface-elevated: var(--surface);
+  --surface-input: var(--surface);
+  --surface-hover: var(--surface-2);
+  --header: color-mix(in srgb, var(--surface) 88%, transparent);
   --line: #e5e5e5;
+  --line-strong: var(--line);
   --fg: #0a0a0a;
   --fg-muted: #525252;
   --fg-subtle: #737373;
@@ -121,11 +126,275 @@
   }
 }
 
+/*
+ * Platform Owner Panel isolated design system (.platform-theme).
+ * Tenant & Customer panels (.workspace-theme) do not share these overrides.
+ * Layered Natural Black & Charcoal surfaces give clear hierarchy without harsh
+ * pure-black contrast or glowing gradients.
+ */
+.platform-theme {
+  --radius: 0.5rem;
+}
+
+.platform-theme.light {
+  color-scheme: light;
+  accent-color: var(--brand);
+  --canvas: #ffffff;
+  --sidebar: #fafafa;
+  --header: rgb(255 255 255 / 0.88);
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --surface-elevated: #ffffff;
+  --surface-input: #ffffff;
+  --surface-hover: #f4f4f5;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  --fg: #09090b;
+  --fg-muted: #52525b;
+  --fg-subtle: #71717a;
+  --brand: var(--accent-light);
+  --accent-soft: color-mix(in srgb, var(--brand) 8%, transparent);
+  --accent-fg: #fafafa;
+  --background: var(--canvas);
+  --foreground: var(--fg);
+  --card: var(--surface);
+  --card-foreground: var(--fg);
+  --popover: var(--surface-elevated);
+  --popover-foreground: var(--fg);
+  --primary: var(--brand);
+  --primary-foreground: var(--accent-fg);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--fg);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--fg-muted);
+  --accent: var(--surface-hover);
+  --accent-foreground: var(--fg);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--brand);
+  --overlay: rgb(0 0 0 / 0.5);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  --popover-shadow: 0 10px 30px -6px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.05);
+  --sidebar-foreground: var(--fg);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--accent-fg);
+  --sidebar-accent: var(--surface-hover);
+  --sidebar-accent-foreground: var(--fg);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--brand);
+  --scrollbar-track: #f4f4f5;
+  --scrollbar-thumb: #a1a1aa;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.platform-theme.dark {
+  color-scheme: dark;
+  accent-color: var(--brand);
+  --canvas: #09090b;
+  --sidebar: #0e0e11;
+  --header: rgb(11 11 14 / 0.85);
+  --surface: #121215;
+  --surface-2: #19191d;
+  --surface-elevated: #17171b;
+  --surface-input: #0d0d10;
+  --surface-hover: #1f1f25;
+  --line: #232329;
+  --line-strong: #32323a;
+  --fg: #fafafa;
+  --fg-muted: #a1a1aa;
+  --fg-subtle: #90909a;
+  --brand: var(--accent-dark);
+  --accent-soft: color-mix(in srgb, var(--brand) 12%, transparent);
+  --accent-fg: #09090b;
+  --background: var(--canvas);
+  --foreground: var(--fg);
+  --card: var(--surface);
+  --card-foreground: var(--fg);
+  --popover: var(--surface-elevated);
+  --popover-foreground: var(--fg);
+  --primary: var(--brand);
+  --primary-foreground: var(--accent-fg);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--fg);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--fg-muted);
+  --accent: var(--surface-hover);
+  --accent-foreground: var(--fg);
+  --destructive: #fca5a5;
+  --destructive-foreground: #09090b;
+  --success: #6ee7b7;
+  --warning: #fcd34d;
+  --info: #93c5fd;
+  --success-soft: color-mix(in srgb, var(--success) 11%, var(--surface));
+  --warning-soft: color-mix(in srgb, var(--warning) 11%, var(--surface));
+  --info-soft: color-mix(in srgb, var(--info) 11%, var(--surface));
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--brand);
+  --overlay: rgb(0 0 0 / 0.72);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.025);
+  --popover-shadow: 0 18px 40px -10px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.045);
+  --sidebar-foreground: var(--fg);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--accent-fg);
+  --sidebar-accent: var(--surface-hover);
+  --sidebar-accent-foreground: var(--fg);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--brand);
+  --scrollbar-track: #0c0c0f;
+  --scrollbar-thumb: #3b3b44;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@media (prefers-color-scheme: dark) {
+  .platform-theme.system {
+    color-scheme: dark;
+    accent-color: var(--brand);
+    --canvas: #09090b;
+    --sidebar: #0e0e11;
+    --header: rgb(11 11 14 / 0.85);
+    --surface: #121215;
+    --surface-2: #19191d;
+    --surface-elevated: #17171b;
+    --surface-input: #0d0d10;
+    --surface-hover: #1f1f25;
+    --line: #232329;
+    --line-strong: #32323a;
+    --fg: #fafafa;
+    --fg-muted: #a1a1aa;
+    --fg-subtle: #90909a;
+    --brand: var(--accent-dark);
+    --accent-soft: color-mix(in srgb, var(--brand) 12%, transparent);
+    --accent-fg: #09090b;
+    --background: var(--canvas);
+    --foreground: var(--fg);
+    --card: var(--surface);
+    --card-foreground: var(--fg);
+    --popover: var(--surface-elevated);
+    --popover-foreground: var(--fg);
+    --primary: var(--brand);
+    --primary-foreground: var(--accent-fg);
+    --secondary: var(--surface-2);
+    --secondary-foreground: var(--fg);
+    --muted: var(--surface-2);
+    --muted-foreground: var(--fg-muted);
+    --accent: var(--surface-hover);
+    --accent-foreground: var(--fg);
+    --destructive: #fca5a5;
+    --destructive-foreground: #09090b;
+    --success: #6ee7b7;
+    --warning: #fcd34d;
+    --info: #93c5fd;
+    --success-soft: color-mix(in srgb, var(--success) 11%, var(--surface));
+    --warning-soft: color-mix(in srgb, var(--warning) 11%, var(--surface));
+    --info-soft: color-mix(in srgb, var(--info) 11%, var(--surface));
+    --border: var(--line);
+    --input: var(--line-strong);
+    --ring: var(--brand);
+    --overlay: rgb(0 0 0 / 0.72);
+    --card-shadow: 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.025);
+    --popover-shadow: 0 18px 40px -10px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.045);
+    --sidebar-foreground: var(--fg);
+    --sidebar-primary: var(--brand);
+    --sidebar-primary-foreground: var(--accent-fg);
+    --sidebar-accent: var(--surface-hover);
+    --sidebar-accent-foreground: var(--fg);
+    --sidebar-border: var(--line);
+    --sidebar-ring: var(--brand);
+    --scrollbar-track: #0c0c0f;
+    --scrollbar-thumb: #3b3b44;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  .platform-theme.system {
+    color-scheme: light;
+    accent-color: var(--brand);
+    --canvas: #ffffff;
+    --sidebar: #fafafa;
+    --header: rgb(255 255 255 / 0.88);
+    --surface: #ffffff;
+    --surface-2: #f4f4f5;
+    --surface-elevated: #ffffff;
+    --surface-input: #ffffff;
+    --surface-hover: #f4f4f5;
+    --line: #e4e4e7;
+    --line-strong: #d4d4d8;
+    --fg: #09090b;
+    --fg-muted: #52525b;
+    --fg-subtle: #71717a;
+    --brand: var(--accent-light);
+    --accent-soft: color-mix(in srgb, var(--brand) 8%, transparent);
+    --accent-fg: #fafafa;
+    --background: var(--canvas);
+    --foreground: var(--fg);
+    --card: var(--surface);
+    --card-foreground: var(--fg);
+    --popover: var(--surface-elevated);
+    --popover-foreground: var(--fg);
+    --primary: var(--brand);
+    --primary-foreground: var(--accent-fg);
+    --secondary: var(--surface-2);
+    --secondary-foreground: var(--fg);
+    --muted: var(--surface-2);
+    --muted-foreground: var(--fg-muted);
+    --accent: var(--surface-hover);
+    --accent-foreground: var(--fg);
+    --border: var(--line);
+    --input: var(--line-strong);
+    --ring: var(--brand);
+    --overlay: rgb(0 0 0 / 0.5);
+    --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+    --popover-shadow: 0 10px 30px -6px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.05);
+    --sidebar-foreground: var(--fg);
+    --sidebar-primary: var(--brand);
+    --sidebar-primary-foreground: var(--accent-fg);
+    --sidebar-accent: var(--surface-hover);
+    --sidebar-accent-foreground: var(--fg);
+    --sidebar-border: var(--line);
+    --sidebar-ring: var(--brand);
+    --scrollbar-track: #f4f4f5;
+    --scrollbar-thumb: #a1a1aa;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .platform-theme.dark {
+    --line: #464652;
+    --line-strong: #6e6e7d;
+    --fg-muted: #d4d4d8;
+    --fg-subtle: #b4b4be;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .platform-theme.system {
+      --line: #464652;
+      --line-strong: #6e6e7d;
+      --fg-muted: #d4d4d8;
+      --fg-subtle: #b4b4be;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .platform-theme :is(a, button, input, select, textarea, [role="radio"], [role="checkbox"], [role="switch"]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-input: var(--surface-input);
+  --color-surface-hover: var(--surface-hover);
+  --color-header: var(--header);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
   --color-fg-muted: var(--fg-muted);
   --color-fg-subtle: var(--fg-subtle);
@@ -174,6 +443,113 @@
 
 @layer base {
   * { @apply border-border; }
+}
+
+/*
+ * Platform Owner Panel scoped surface & icon refinements.
+ * Keeps shared primitives unchanged inside Tenant/Customer (.workspace-theme).
+ */
+.platform-theme [data-slot="card"] {
+  box-shadow: var(--card-shadow);
+}
+
+.platform-theme :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):hover:not(:disabled, :read-only, [aria-invalid="true"]) {
+  border-color: color-mix(in srgb, var(--fg-subtle) 55%, var(--line-strong));
+}
+
+.platform-theme :is([data-slot="dialog-content"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="sheet-content"]) {
+  box-shadow: var(--popover-shadow);
+}
+
+.platform-theme :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"]) {
+  backdrop-filter: blur(4px);
+}
+
+.platform-theme [data-slot="table-header"] {
+  background-color: color-mix(in srgb, var(--surface-2) 65%, transparent);
+}
+
+.platform-theme [data-slot="table-head"] {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+
+.platform-theme [data-slot="table-body"] [data-slot="table-row"]:hover {
+  background-color: color-mix(in srgb, var(--surface-hover) 60%, transparent);
+}
+
+/* Remove decorative icon boxes/rings strictly inside the Platform Owner Panel. */
+.platform-theme [data-slot="stat-card-icon"],
+.platform-theme [data-slot="form-section-icon"] {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  border-width: 0;
+  background-color: transparent;
+  color: var(--fg-muted);
+  box-shadow: none;
+}
+
+.platform-theme [data-slot="page-header-eyebrow"] {
+  color: var(--fg-muted);
+}
+
+.platform-theme [data-slot="secondary-menu-link"][data-active="true"] {
+  background-color: var(--accent-soft);
+  color: var(--fg);
+}
+
+.platform-theme [data-slot="secondary-menu-link"]:not([data-active="true"]):hover {
+  background-color: var(--surface-hover);
+  color: var(--fg);
+}
+
+.platform-theme [data-slot="empty-ring"] {
+  display: none;
+}
+
+.platform-theme [data-slot="empty-icon"] {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  border-width: 0;
+  background-color: transparent;
+  color: var(--fg-muted);
+  box-shadow: none;
+}
+
+.platform-theme dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.platform-theme dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@supports not (scrollbar-color: auto) {
+  .platform-theme,
+  .platform-theme * {
+    scrollbar-width: auto;
+  }
+
+  .platform-theme::-webkit-scrollbar,
+  .platform-theme *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .platform-theme::-webkit-scrollbar-thumb,
+  .platform-theme *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  .platform-theme::-webkit-scrollbar-track,
+  .platform-theme *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
 }
 
 /* Radix motion is optional; keep focus and state feedback without animation. */

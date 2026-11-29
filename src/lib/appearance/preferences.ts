@@ -32,12 +32,12 @@ export type AppearanceActionResult =
   | { ok: false; error: string };
 
 /**
- * The application default (CLAUDE.md "Default Theme"): shadcn's official
- * black-and-white neutral look, in light mode, with the standard width.
- * Used when an owner has no personal override and no platform default exists,
- * and by "Default Theme to Me/All".
+ * The application default for the Platform Owner Panel: shadcn-inspired
+ * Natural Black dark appearance with the neutral monochrome accent and standard
+ * width. Used when an owner has no personal override and no platform default
+ * exists, and by "Default Theme to Me/All".
  */
-export const DEFAULT_APPEARANCE: Appearance = { theme: "light", accent: "neutral", width: "default" };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "dark", accent: "neutral", width: "default" };
 
 /** Light colors work with white controls; dark colors work on dark surfaces. */
 type AccentOption = {

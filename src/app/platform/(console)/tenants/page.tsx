@@ -515,7 +515,7 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
     <div className="hidden overflow-x-auto xl:block">
       <Table className="w-full min-w-[58rem] text-left text-xs">
         <TableCaption className="sr-only">Tenants, newest first</TableCaption>
-        <TableHeader className="border-y border-line bg-canvas/80 text-fg-muted">
+        <TableHeader className="border-y border-line bg-surface-2/60 text-fg-muted">
           <TableRow>
             <TableHead scope="col" className={TH}>
               Tenant
@@ -541,7 +541,7 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
           {rows.map((row) => (
             <TableRow
               key={row.id}
-              className="transition-colors motion-reduce:transition-none hover:bg-primary/5"
+              className="transition-colors motion-reduce:transition-none hover:bg-surface-hover/60"
             >
               <TableCell className={`${TD} max-w-56`}>
                 <div className="flex items-center gap-3">
@@ -603,7 +603,7 @@ function TenantCard({ row, can }: { row: TenantListRow; can: TenantRowPermission
     <Card
       role="article"
       aria-label={row.name}
-      className="gap-0 bg-background/40 py-0"
+      className="gap-0 bg-surface-2/30 py-0"
     >
       <CardContent className="flex flex-col gap-5 p-4">
         <div className="flex items-start gap-3">

@@ -434,6 +434,7 @@ function SecondaryMenu({ items, variant, label }: SecondaryMenuProps) {
   return (
     <nav
       ref={navRef}
+      data-slot="secondary-menu"
       aria-label={label}
       className={cn(
         // Horizontal bar: sticks to the top of the scroll area, full content width.
@@ -462,7 +463,9 @@ function SecondaryMenu({ items, variant, label }: SecondaryMenuProps) {
             <li key={item.id} className="shrink-0">
               <a
                 href={`#${item.id}`}
+                data-slot="secondary-menu-link"
                 data-section-id={item.id}
+                data-active={active ? "true" : undefined}
                 aria-current={active ? "location" : undefined}
                 onClick={(event) => handleClick(event, item.id)}
                 className={cn(

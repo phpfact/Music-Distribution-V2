@@ -12,7 +12,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ACCENT_OPTIONS, WIDTH_OPTIONS, type AppearanceState } from "@/lib/appearance/preferences";
 import { refreshAppearanceAction } from "./(console)/settings/appearance/actions";
 import { ThemePortalProvider } from "@/components/theme-portal";
@@ -66,6 +66,11 @@ export function ThemeRoot({ initialState, children }: { initialState: Appearance
   const requestVersion = useRef(0);
   const stateRef       = useRef(state);
   const router         = useRouter();
+  const pathname       = usePathname();
+  // The Platform Login Screen always uses the Natural Black dark base while
+  // dynamically honoring the global Accent Color from the database.
+  const isLoginScreen  = pathname === "/platform/login" || pathname.startsWith("/platform/login/");
+  const effectiveTheme = isLoginScreen ? "dark" : state.appearance.theme;
 
   // A cookie-changing Server Action rerenders this layout. Reset during render
   // so an account switch never paints the preceding account's preference.
@@ -196,7 +201,7 @@ export function ThemeRoot({ initialState, children }: { initialState: Appearance
         data-accent={state.appearance.accent}
         data-content-width={state.appearance.width}
         style={themeStyle}
-        className={`${state.appearance.theme} platform-theme min-h-dvh bg-canvas text-fg`}
+        className={`${effectiveTheme} platform-theme min-h-dvh bg-canvas text-fg`}
       >
         {/* Portals inherit these same variables; no competing theme state. */}
         <ThemePortalProvider container={portalContainer}>

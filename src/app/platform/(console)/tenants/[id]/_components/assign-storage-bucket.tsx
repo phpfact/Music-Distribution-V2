@@ -193,8 +193,8 @@ export function AssignStorageBucket({
               />
             </Field>
           ) : (
-            <div className="flex items-start gap-3 rounded-lg border border-primary/20 bg-primary/5 p-3.5 text-sm">
-              <Icon name="wand" className="mt-0.5 size-4 shrink-0 text-primary" />
+            <div className="flex items-start gap-3 rounded-lg border border-line bg-surface-2/50 p-3.5 text-sm">
+              <Icon name="wand" className="mt-0.5 size-4 shrink-0 text-fg-muted" />
               <div className="min-w-0 flex-1 text-fg-muted">
                 A new private bucket (<span className="font-mono text-xs text-fg">md-t-…</span>)
                 and dedicated read/write IAM credentials will be provisioned and

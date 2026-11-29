@@ -52,18 +52,21 @@ export function EmptyState({
         <EmptyMedia aria-hidden="true" className="relative mb-2">
           {/* Two soft rings around the tile, drawn with theme tokens only. */}
           <span
+            data-slot="empty-ring"
             className={cn(
               "absolute rounded-full border border-primary/10 bg-primary/[0.03]",
               compact ? "-inset-3" : "-inset-5",
             )}
           />
           <span
+            data-slot="empty-ring"
             className={cn(
               "absolute rounded-full border border-primary/15",
               compact ? "-inset-1.5" : "-inset-2.5",
             )}
           />
           <span
+            data-slot="empty-icon"
             className={cn(
               "relative grid place-items-center rounded-2xl border border-border bg-card text-primary shadow-xs",
               compact ? "size-12" : "size-16",

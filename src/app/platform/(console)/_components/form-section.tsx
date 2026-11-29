@@ -48,6 +48,7 @@ export function FormSection({
             {/* Decorative: the title alone names the section. */}
             <span
               aria-hidden="true"
+              data-slot="form-section-icon"
               className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-primary"
             >
               <Icon name={icon} className="size-[18px]" />

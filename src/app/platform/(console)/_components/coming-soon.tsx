@@ -28,13 +28,13 @@ export function ComingSoon({ id }: ComingSoonProps) {
       <Card className="mx-auto mt-6 max-w-lg p-8 text-center sm:p-10">
         <Empty className="gap-0 p-0">
           <EmptyHeader className="max-w-none">
-            <EmptyMedia
-              variant="icon"
-              className="mx-auto size-12 bg-accent-soft text-primary"
-            >
-              <Icon name={item.icon} className="size-6" />
+            <EmptyMedia className="mx-auto text-fg-muted">
+              <Icon name={item.icon} className="size-8" />
             </EmptyMedia>
-            <Badge variant="outline" className="mx-auto mt-6">
+            <Badge
+              variant="outline"
+              className="mx-auto mt-5 border-border bg-surface-2/60 text-fg-muted"
+            >
               <Icon name="clock" className="size-3.5" />
               Coming soon
             </Badge>

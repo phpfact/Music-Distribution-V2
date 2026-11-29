@@ -21,10 +21,8 @@ export default function TenantNotFound() {
     <section className="mx-auto mt-6 max-w-lg">
       <Card className="gap-0 py-0 text-center">
         <CardContent className="p-8">
-          <div className="mx-auto grid size-12 place-items-center rounded-xl bg-surface-2 text-fg-muted">
-            <Icon name="building-2" className="size-6" />
-          </div>
-          <h1 className="mt-6 text-xl font-semibold tracking-tight">
+          <Icon name="building-2" className="mx-auto size-8 text-fg-muted" />
+          <h1 className="mt-5 text-xl font-semibold tracking-tight">
             Tenant not found
           </h1>
           <p className="mt-2 text-fg-muted">

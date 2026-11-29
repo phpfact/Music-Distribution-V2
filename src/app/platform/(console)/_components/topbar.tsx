@@ -39,26 +39,26 @@ export function Topbar({ username, roleLabel, sections, drawerId, drawerOpen, on
   const child    = current?.children?.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card/80 px-4 backdrop-blur sm:h-16 sm:px-6 lg:px-8">
-      <Button ref={menuToggleRef} type="button" variant="ghost" size="icon" onClick={onOpenDrawer} aria-label="Open navigation" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={drawerOpen} className="size-9 shrink-0 text-muted-foreground lg:hidden">
-        <Icon name="menu" className="size-5" />
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-header px-4 backdrop-blur-md supports-[backdrop-filter]:bg-header sm:px-6 lg:px-8">
+      <Button ref={menuToggleRef} type="button" variant="ghost" size="icon-sm" onClick={onOpenDrawer} aria-label="Open navigation" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={drawerOpen} className="shrink-0 text-fg-muted hover:text-fg lg:hidden">
+        <Icon name="menu" className="size-4" />
       </Button>
 
       <Breadcrumb className="min-w-0">
-        <BreadcrumbList className="min-w-0 flex-nowrap gap-2.5">
+        <BreadcrumbList className="min-w-0 flex-nowrap gap-2 text-xs sm:text-sm">
           <BreadcrumbItem className="hidden sm:inline-flex">
-            <BreadcrumbLink asChild><Link href={getNavItem("dashboard").href}>Platform</Link></BreadcrumbLink>
+            <BreadcrumbLink asChild className="text-fg-muted hover:text-fg"><Link href={getNavItem("dashboard").href}>Platform</Link></BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator className="hidden sm:block" />
           <BreadcrumbItem className="min-w-0">
-            <BreadcrumbPage className="block truncate font-semibold">{child ? `${current?.label} / ${child.label}` : current?.label ?? "Platform"}</BreadcrumbPage>
+            <BreadcrumbPage className="block truncate font-medium text-fg">{child ? `${current?.label} / ${child.label}` : current?.label ?? "Platform"}</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
 
-      <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <ThemeToggle />
-        <Separator orientation="vertical" className="h-6" />
+        <Separator orientation="vertical" className="h-4" />
         <ProfileMenu username={username} roleLabel={roleLabel} />
       </div>
     </header>

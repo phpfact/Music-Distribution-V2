@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { PasswordChecklist, PasswordInput } from "@/components/shared";
@@ -61,7 +60,7 @@ export function ChangeRoleDialog({ user, open, roles, onClose, onSuccess }: Chan
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ShieldIcon className="size-5 text-primary" aria-hidden="true" />
+              <ShieldIcon className="size-4 text-fg-muted" aria-hidden="true" />
               Change Assigned Role
             </DialogTitle>
             <DialogDescription>
@@ -71,7 +70,7 @@ export function ChangeRoleDialog({ user, open, roles, onClose, onSuccess }: Chan
 
           <div className="flex flex-col gap-4 py-4">
             {error ? (
-              <p className="rounded-md bg-destructive/10 p-2.5 text-xs text-destructive">{error}</p>
+              <p className="rounded-md border border-destructive/25 bg-destructive/10 p-2.5 text-xs text-destructive">{error}</p>
             ) : null}
 
             <div className="flex flex-col gap-2">
@@ -160,7 +159,7 @@ export function ResetPasswordDialog({ user, open, onClose, onSuccess }: ResetPas
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <KeyRoundIcon className="size-5 text-primary" aria-hidden="true" />
+              <KeyRoundIcon className="size-4 text-fg-muted" aria-hidden="true" />
               Reset Password
             </DialogTitle>
             <DialogDescription>
@@ -170,7 +169,7 @@ export function ResetPasswordDialog({ user, open, onClose, onSuccess }: ResetPas
 
           <div className="flex flex-col gap-4 py-4">
             {error ? (
-              <p className="rounded-md bg-destructive/10 p-2.5 text-xs text-destructive">{error}</p>
+              <p className="rounded-md border border-destructive/25 bg-destructive/10 p-2.5 text-xs text-destructive">{error}</p>
             ) : null}
 
             <div className="flex flex-col gap-2">
@@ -264,7 +263,7 @@ export function DeletePlatformOwnerDialog({ user, open, onClose, onSuccess }: De
 
         <div className="py-3 text-sm text-muted-foreground">
           {error ? (
-            <p className="mb-3 rounded-md bg-destructive/10 p-2.5 text-xs text-destructive">{error}</p>
+            <p className="mb-3 rounded-md border border-destructive/25 bg-destructive/10 p-2.5 text-xs text-destructive">{error}</p>
           ) : null}
           <p>
             This action cannot be undone. All active sessions, preferences, and permissions assigned to this platform owner will be permanently removed.

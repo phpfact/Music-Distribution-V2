@@ -4,15 +4,12 @@ import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useRef, useState, type FormEvent } from "react";
 import {
   ConfirmDialog,
-  describedBy,
-  errorId,
   Field,
   FormActions,
   FormSection,
   Notice,
   PasswordChecklist,
   PasswordInput,
-  RequiredLegend,
   SectionedLayout,
   SensitiveInput,
   Spinner,
@@ -234,8 +231,10 @@ export function PlatformOwnerForm({ mode, roles, initial, action, cancelHref }: 
               <Label
                 htmlFor="owner-status-active"
                 className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal transition-colors hover:bg-accent/50",
-                  status === "active" ? "border-primary bg-primary/5" : "border-border",
+                  "flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal transition-colors hover:bg-surface-hover",
+                  status === "active"
+                    ? "border-primary bg-accent-soft"
+                    : "border-border bg-surface-2/30",
                 )}
               >
                 <RadioGroupItem id="owner-status-active" value="active" className="mt-0.5" />
@@ -248,8 +247,10 @@ export function PlatformOwnerForm({ mode, roles, initial, action, cancelHref }: 
               <Label
                 htmlFor="owner-status-disabled"
                 className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal transition-colors hover:bg-accent/50",
-                  status === "disabled" ? "border-primary bg-primary/5" : "border-border",
+                  "flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal transition-colors hover:bg-surface-hover",
+                  status === "disabled"
+                    ? "border-primary bg-accent-soft"
+                    : "border-border bg-surface-2/30",
                 )}
               >
                 <RadioGroupItem id="owner-status-disabled" value="disabled" className="mt-0.5" />

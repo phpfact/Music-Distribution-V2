@@ -47,7 +47,10 @@ export function PageHeader({
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1 sm:gap-1.5">
           {eyebrow ? (
-            <p className="text-[10px] sm:text-[11px] font-semibold tracking-[0.12em] text-primary uppercase">
+            <p
+              data-slot="page-header-eyebrow"
+              className="text-[10px] sm:text-[11px] font-semibold tracking-[0.12em] text-primary uppercase"
+            >
               {eyebrow}
             </p>
           ) : null}

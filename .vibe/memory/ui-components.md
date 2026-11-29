@@ -308,3 +308,17 @@ nothing here reads a session, a database or `server-only` code.
   Existing static selects retain local matching. Only the selected option is
   retained across remote pages; full datasets are never accumulated in the
   browser. `RolePicker` and the RBAC toolbar use this mode for all three panels.
+
+## Platform Owner Natural Black Isolation (2026-11-29)
+
+- Added `--color-surface-input` in `@theme inline` (`globals.css`), defaulting to
+  `var(--surface)` everywhere (`--card` in `.workspace-theme`) and `#0d0d10` /
+  `#ffffff` inside `.platform-theme`. Updated shared `Input`, `Textarea`, and
+  `NativeSelect` (`src/components/ui/`) to use `bg-surface-input` so utility-layer
+  precedence (`read-only:bg-muted`, `aria-invalid:border-destructive`) stays intact
+  without changing Tenant/Customer visuals.
+- Added `data-slot` hooks on `StatCard` (`stat-card-icon`), `FormSection`
+  (`form-section-icon`), `EmptyState` (`empty-ring`, `empty-icon`), `PageHeader`
+  (`page-header-eyebrow`), and `SecondaryMenu` (`secondary-menu`,
+  `secondary-menu-link`) scoped strictly under `.platform-theme` CSS rules so
+  icon box removal and active styling apply only to the Platform Owner Panel.

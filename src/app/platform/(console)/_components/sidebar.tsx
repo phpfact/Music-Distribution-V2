@@ -36,54 +36,57 @@ export function Sidebar({ sections, collapsed, onNavigate, headerAction, footer 
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-        <div className={`flex h-20 shrink-0 items-center gap-2 ${collapsed ? "justify-center px-2" : "px-5"}`}>
-          <Link href={getNavItem("dashboard").href} onClick={onNavigate} aria-label={collapsed ? "Music Distribution — Platform Administration" : undefined} className={`flex min-w-0 items-center gap-3 rounded-lg ${FOCUS_RING}`}>
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm"><Icon name="disc-3" className="size-5" /></span>
-            {collapsed ? null : (
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-semibold tracking-tight">Music Distribution</span>
-                <span className="mt-0.5 truncate text-[11px] text-muted-foreground">Platform Administration</span>
-              </span>
-            )}
-          </Link>
-          {headerAction}
-        </div>
+      <div className={`flex h-14 shrink-0 items-center gap-2.5 border-b border-border ${collapsed ? "justify-center px-2" : "px-4"}`}>
+        <Link href={getNavItem("dashboard").href} onClick={onNavigate} aria-label={collapsed ? "Music Distribution — Platform Administration" : undefined} className={`flex min-w-0 items-center gap-2.5 rounded-md ${FOCUS_RING}`}>
+          <Icon name="disc-3" className="size-5 shrink-0 text-primary" />
+          {collapsed ? null : (
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate text-sm leading-tight font-semibold tracking-tight text-fg">Music Distribution</span>
+              <span className="truncate text-[11px] leading-tight text-fg-subtle">Platform Console</span>
+            </span>
+          )}
+        </Link>
+        {headerAction}
+      </div>
 
-        <nav aria-label="Platform" className="min-h-0 flex-1 overflow-y-auto px-3 py-5">
-          <div className={`flex flex-col ${collapsed ? "gap-3" : "gap-6"}`}>
-            {sections.map((section, index) => {
-              const labelId = `${idPrefix}-${section.id}`;
-              return (
-                <div key={section.id}>
-                  {collapsed && index > 0 ? <Separator className="mx-auto mb-3 w-[calc(100%-1rem)]" /> : null}
-                  <p id={labelId} className={collapsed ? "sr-only" : "mb-2.5 px-3 text-[10px] font-semibold uppercase tracking-[0.13em] text-muted-foreground"}>{section.label}</p>
-                  <ul aria-labelledby={labelId} className="flex flex-col gap-1">
-                    {section.items.map((item) => (
-                      <li key={item.id}>
-                        <SidebarLink item={item} active={isNavItemActive(item, pathname)} collapsed={collapsed} onNavigate={onNavigate} />
-                        {item.children && item.children.length > 0 && !collapsed ? (
-                          <ul className="ml-5 mt-1 space-y-1 border-l border-border pl-3" aria-label={`${item.label} pages`}>
-                            {item.children.map((child) => {
-                              const active = pathname === child.href || pathname.startsWith(`${child.href}/`);
-                              return (
-                                <li key={child.href}>
-                                  <Button asChild variant="ghost" className={`h-9 w-full justify-start gap-2 rounded-lg px-3 text-xs ${active ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}>
-                                    <Link href={child.href} onClick={onNavigate} aria-current={active ? "page" : undefined}><Icon name={child.icon} className="size-3.5" />{child.label}</Link>
-                                  </Button>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </div>
-        </nav>
-        {footer}
+      <nav aria-label="Platform" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-4">
+        <div className={`flex flex-col ${collapsed ? "gap-3" : "gap-5"}`}>
+          {sections.map((section, index) => {
+            const labelId = `${idPrefix}-${section.id}`;
+            return (
+              <div key={section.id}>
+                {collapsed && index > 0 ? <Separator className="mx-auto mb-3 w-[calc(100%-0.75rem)]" /> : null}
+                <p id={labelId} className={collapsed ? "sr-only" : "mb-1.5 px-2.5 text-[11px] font-medium tracking-wider text-fg-subtle"}>{section.label}</p>
+                <ul aria-labelledby={labelId} className="flex flex-col gap-0.5">
+                  {section.items.map((item) => (
+                    <li key={item.id}>
+                      <SidebarLink item={item} active={isNavItemActive(item, pathname)} collapsed={collapsed} onNavigate={onNavigate} />
+                      {item.children && item.children.length > 0 && !collapsed ? (
+                        <ul className="mt-1 ml-4 space-y-0.5 border-l border-border pl-2.5" aria-label={`${item.label} pages`}>
+                          {item.children.map((child) => {
+                            const active = pathname === child.href || pathname.startsWith(`${child.href}/`);
+                            return (
+                              <li key={child.href}>
+                                <Button asChild variant="ghost" className={`h-8 w-full justify-start gap-2 rounded-md px-2.5 text-xs ${active ? "bg-accent-soft font-medium text-fg hover:bg-accent-soft hover:text-fg" : "text-fg-muted hover:bg-accent hover:text-fg"}`}>
+                                  <Link href={child.href} onClick={onNavigate} aria-current={active ? "page" : undefined}>
+                                    <Icon name={child.icon} className={`size-3.5 shrink-0 ${active ? "text-primary" : "text-fg-muted"}`} />
+                                    {child.label}
+                                  </Link>
+                                </Button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </nav>
+      {footer}
     </div>
   );
 }
@@ -107,12 +110,12 @@ type SidebarLinkProps = {
 function SidebarLink({ item, active, collapsed, onNavigate }: SidebarLinkProps) {
   const planned = item.status === "planned";
   const link = (
-    <Button asChild variant="ghost" className={`relative h-11 w-full gap-3 rounded-xl text-[13px] motion-reduce:transition-none ${collapsed ? "justify-center px-0" : "justify-start px-3"} ${active ? "bg-primary/10 font-semibold text-primary" : "font-medium text-muted-foreground"}`}>
+    <Button asChild variant="ghost" className={`relative h-9 w-full gap-2.5 rounded-md text-[13px] motion-reduce:transition-none ${collapsed ? "justify-center px-0" : "justify-start px-2.5"} ${active ? "bg-accent-soft font-medium text-fg hover:bg-accent-soft hover:text-fg" : "font-normal text-fg-muted hover:bg-accent hover:text-fg"}`}>
       <Link href={item.href} onClick={onNavigate} aria-current={active && (collapsed || !item.children) ? "page" : undefined}>
-        {active ? <span aria-hidden="true" className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full bg-primary" /> : null}
-        <Icon name={item.icon} className={`size-[18px] shrink-0 ${active ? "text-primary" : "text-muted-foreground"}`} />
+        {active ? <span aria-hidden="true" className="absolute top-1/2 left-0 h-4 w-[2px] -translate-y-1/2 rounded-full bg-primary" /> : null}
+        <Icon name={item.icon} className={`size-4 shrink-0 ${active ? "text-primary" : "text-fg-muted"}`} />
         <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>{item.label}{planned ? <span className="sr-only"> (coming soon)</span> : null}</span>
-        {planned && !collapsed ? <Badge aria-hidden="true" variant="secondary" className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">Soon</Badge> : null}
+        {planned && !collapsed ? <Badge aria-hidden="true" variant="outline" className="ml-auto h-4 shrink-0 rounded px-1.5 py-0 text-[10px] font-normal text-fg-subtle">Soon</Badge> : null}
       </Link>
     </Button>
   );
@@ -122,7 +125,7 @@ function SidebarLink({ item, active, collapsed, onNavigate }: SidebarLinkProps) 
   return (
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right" sideOffset={12}>{item.label}{planned ? " · Coming soon" : null}</TooltipContent>
+      <TooltipContent side="right" sideOffset={10}>{item.label}{planned ? " · Coming soon" : null}</TooltipContent>
     </Tooltip>
   );
 }
