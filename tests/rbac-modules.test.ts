@@ -316,6 +316,7 @@ describe("platform modules", () => {
       "platform.roles",
       "platform.users",
       "platform.modules",
+      "platform.notifications",
     ]);
     expect(modules.find((module) => module.key === "platform.appearance")).toMatchObject({ enabled: false, core: false });
     expect(modules.filter((module) => module.core).every((module) => module.enabled)).toBe(true);
