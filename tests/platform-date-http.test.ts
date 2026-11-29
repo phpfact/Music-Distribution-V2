@@ -116,7 +116,12 @@ describe("Platform Owner SSR routes render DateRangeFilter & ConsolidatedEntityW
     expect(res.body).toContain("01 Nov 2025 – 15 Nov 2025");
     expect(res.body).toContain("Total roles");
     expect(res.body).toContain("Users assigned");
-    expect(res.body).toContain("Holders of matching roles");
+    expect(res.body).toContain("Holders of roles in period");
+
+    const unfiltered = await getHtml("/platform/roles");
+    expect(unfiltered.status).toBe(200);
+    expect(unfiltered.body).toContain("Every user holds exactly one role");
+    expect(unfiltered.body).toContain("Master Platform");
   });
 
   it("renders /platform/tenants/<id>/registrations with DateRangeFilter and Customer Registrations consolidated widget", async () => {
