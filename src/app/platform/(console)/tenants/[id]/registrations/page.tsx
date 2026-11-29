@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RegistrationList } from "@/components/registrations/registration-list";
-import { RegistrationSummaryCards } from "@/components/registrations/registration-summary";
 import { RegistrationToolbar } from "@/components/registrations/registration-toolbar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AccessDenied } from "@/components/shared";
 import { requirePlatformAccess } from "@/lib/authz/platform";
+import { formatDateRangeSummary, hasDateRangeFilter } from "@/lib/platform/date-range";
 import { openTenantForPlatformOwner } from "@/lib/workspace/platform-access";
-import { getRegistrationSummary, listRegistrations } from "@/lib/workspace/registrations";
-import { parseRegistrationListQuery } from "@/lib/workspace/rules";
+import { getRegistrationWidgetSummary, listRegistrations } from "@/lib/workspace/registrations";
+import { parseRegistrationListQuery, REGISTRATION_STATUS_LABELS } from "@/lib/workspace/rules";
+import { ConsolidatedEntityWidget } from "../../../_components/consolidated-entity-widget";
+import { DateRangeFilter } from "../../../_components/date-range-filter";
 import { EmptyState } from "../../../_components/empty-state";
 import { Notice } from "../../../_components/notice";
 import { PageHeader } from "../../../_components/page-header";
@@ -16,7 +18,6 @@ import { SectionedLayout, type SecondaryMenuItem } from "../../../_components/se
 import { TENANTS_PATH } from "../../list-query";
 import {
   approvePlatformRegistrationAction,
-  loadPlatformRegistrationRecordsAction,
   reactivatePlatformCustomerAction,
   rejectPlatformRegistrationAction,
   suspendPlatformCustomerAction,
@@ -88,10 +89,14 @@ export default async function TenantRegistrationsPage({ params, searchParams }: 
   }
 
   // Step 3: the counts and the requested page, straight from the tenant's database.
-  const query    = parseRegistrationListQuery(await searchParams);
-  const summary  = await getRegistrationSummary(access.db);
-  const page     = await listRegistrations(access.db, query);
-  const tenantId = access.tenant.id;
+  const query      = parseRegistrationListQuery(await searchParams);
+  const dateRange  = { from: query.from ?? "", to: query.to ?? "" };
+  const rangeLabel = formatDateRangeSummary(dateRange);
+  const [summary, page] = await Promise.all([
+    getRegistrationWidgetSummary(access.db, dateRange),
+    listRegistrations(access.db, query),
+  ]);
+  const tenantId   = access.tenant.id;
 
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
@@ -103,13 +108,37 @@ export default async function TenantRegistrationsPage({ params, searchParams }: 
       ) : null}
 
       <SectionedLayout items={MENU_ITEMS} variant="top" contentClassName="flex flex-col gap-4 sm:gap-5">
-        <section id={SECTIONS.summary.id} aria-labelledby={`${SECTIONS.summary.id}-title`} className="flex flex-col gap-2">
-          <h2 id={`${SECTIONS.summary.id}-title`} className="sr-only">
-            Summary
-          </h2>
-          <RegistrationSummaryCards
-            summary={summary}
-            loadRecords={loadPlatformRegistrationRecordsAction.bind(null, tenantId)}
+        <section id={SECTIONS.summary.id} aria-labelledby={`${SECTIONS.summary.id}-title`} className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id={`${SECTIONS.summary.id}-title`} className="text-sm font-semibold text-fg">
+                Overview
+              </h2>
+              {rangeLabel ? (
+                <p className="text-xs text-fg-muted">
+                  Filtered by submitted date: {rangeLabel}
+                </p>
+              ) : null}
+            </div>
+            <DateRangeFilter
+              basePath={basePath}
+              from={dateRange.from}
+              to={dateRange.to}
+              preservedParams={{
+                q: query.q || undefined,
+                status: query.status !== "all" ? query.status : undefined,
+              }}
+              ariaLabel="Filter customer registrations by date range"
+            />
+          </div>
+          <ConsolidatedEntityWidget
+            title="Customer Registrations"
+            totalLabel="Total Registrations"
+            icon="user"
+            total={summary.total}
+            statuses={summary.statuses}
+            statusLabels={REGISTRATION_STATUS_LABELS}
+            subtitle={rangeLabel || undefined}
           />
         </section>
 
@@ -124,7 +153,7 @@ export default async function TenantRegistrationsPage({ params, searchParams }: 
               <CardDescription>Search, filter and review sign-up requests of {access.tenant.name}.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
-              {summary.total === 0 && !query.q && query.status === "all" ? (
+              {summary.total === 0 && !query.q && query.status === "all" && !hasDateRangeFilter(dateRange) ? (
                 <EmptyState
                   icon="user"
                   title="No registrations yet"

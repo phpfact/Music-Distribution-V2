@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { hasDateRangeFilter } from "@/lib/platform/date-range";
 import {
   REGISTRATION_FILTERS,
   REGISTRATION_SEARCH_MAX_LENGTH,
@@ -35,7 +36,7 @@ type RegistrationToolbarProps = {
  * Use case: Tenant and Platform Owner registrations pages.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-29
  */
 export function RegistrationToolbar({ basePath, query }: RegistrationToolbarProps) {
   const router                     = useRouter();
@@ -58,7 +59,7 @@ export function RegistrationToolbar({ basePath, query }: RegistrationToolbarProp
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-  }, [query.q, query.status, query.page]);
+  }, [query.q, query.status, query.from, query.to, query.page]);
 
   // A pending debounce never fires after the toolbar is gone.
   useEffect(() => () => {
@@ -66,23 +67,33 @@ export function RegistrationToolbar({ basePath, query }: RegistrationToolbarProp
   }, []);
 
   /**
-   * Description: Show the list for a new search and/or status, from page 1.
-   * Input: The new search text and status.
+   * Description: Show the list for a new search and/or status, preserving active date range, from page 1.
+   * Input: The new search text, status, and optional date range override.
    * Output: Client-side navigation to the matching URL (only the list re-renders).
    * Use case: Debounced typing, the status select and "Clear filters".
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-16
-   * Last modified: 2026-10-16
+   * Last modified: 2026-11-29
    */
-  function navigate(q: string, status: RegistrationFilter) {
+  function navigate(
+    q: string,
+    status: RegistrationFilter,
+    dateOverride?: { from: string; to: string },
+  ) {
     // Explicit status/role/Clear choices supersede pending typed searches.
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    const href = registrationListHref(basePath, { q: q.trim(), status, page: 1 });
+    const href = registrationListHref(basePath, {
+      q: q.trim(),
+      status,
+      from: dateOverride ? dateOverride.from : query.from,
+      to: dateOverride ? dateOverride.to : query.to,
+      page: 1,
+    });
     startTransition(() => router.push(href, { scroll: false }));
   }
 
-  const hasFilters = query.q !== "" || query.status !== "all";
+  const hasFilters = query.q !== "" || query.status !== "all" || hasDateRangeFilter(query);
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -127,7 +138,7 @@ export function RegistrationToolbar({ basePath, query }: RegistrationToolbarProp
           variant="ghost"
           onClick={() => {
             setSearch("");
-            navigate("", "all");
+            navigate("", "all", { from: "", to: "" });
           }}
         >
           <X aria-hidden="true" />

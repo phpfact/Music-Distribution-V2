@@ -10,6 +10,7 @@
 import type { AuthzDomain, DomainPermissionKey } from "./catalog";
 import type { PolicyDenial, PrivilegeLockReason, RoleFieldErrors } from "./policy";
 import type { SubUserFieldErrors } from "./sub-user-rules";
+import { parseDateRangeParams } from "@/lib/platform/date-range";
 import { isUuid } from "@/lib/uuid";
 
 // ---------------------------------------------------------------------------
@@ -91,8 +92,8 @@ export const SUB_USER_STATUS_FILTERS: readonly { value: SubUserStatusFilter; lab
   { value: "suspended", label: "Suspended" },
 ];
 
-export type RoleListQuery    = { q: string; status: RoleStatusFilter; page: number };
-export type SubUserListQuery = { q: string; status: SubUserStatusFilter; roleId: string | null; page: number };
+export type RoleListQuery    = { q: string; status: RoleStatusFilter; page: number; from?: string; to?: string };
+export type SubUserListQuery = { q: string; status: SubUserStatusFilter; roleId: string | null; page: number; from?: string; to?: string };
 
 /**
  * Description: Read one search parameter that may appear once, several times or not at all.
@@ -147,7 +148,14 @@ function searchText(value: string | string[] | undefined): string {
 export function parseRoleListQuery(searchParams: Record<string, string | string[] | undefined>): RoleListQuery {
   const statusText = firstValue(searchParams.status);
   const status     = ROLE_STATUS_FILTERS.find((filter) => filter.value === statusText)?.value ?? "all";
-  return { q: searchText(searchParams.q), status, page: parseManagementPage(firstValue(searchParams.page)) };
+  const range      = parseDateRangeParams(searchParams);
+  return {
+    q: searchText(searchParams.q),
+    status,
+    page: parseManagementPage(firstValue(searchParams.page)),
+    ...(range.from ? { from: range.from } : {}),
+    ...(range.to ? { to: range.to } : {}),
+  };
 }
 
 /**
@@ -157,17 +165,20 @@ export function parseRoleListQuery(searchParams: Record<string, string | string[
  * Use case: /platform/users, /tenant/users, /customer/sub-customers.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-29
  */
 export function parseSubUserListQuery(searchParams: Record<string, string | string[] | undefined>): SubUserListQuery {
   const statusText = firstValue(searchParams.status);
   const status     = SUB_USER_STATUS_FILTERS.find((filter) => filter.value === statusText)?.value ?? "all";
   const roleText   = firstValue(searchParams.role).trim().toLowerCase();
+  const range      = parseDateRangeParams(searchParams);
   return {
     q: searchText(searchParams.q),
     status,
     roleId: isUuid(roleText) ? roleText : null,
     page: parseManagementPage(firstValue(searchParams.page)),
+    ...(range.from ? { from: range.from } : {}),
+    ...(range.to ? { to: range.to } : {}),
   };
 }
 
@@ -209,8 +220,14 @@ export type RoleListRow = {
 /** The role list page plus the domain's total privilege count ("All (N)"). */
 export type RoleListPage = ManagementPage<RoleListRow> & { allPrivilegeCount: number };
 
+/** A single status count item emitted by grouped summary queries. */
+export type EntityStatusCount = { status: string; count: number };
+
 /** The four summary figures of the roles page. */
 export type RoleSummary = { total: number; active: number; disabled: number; usersAssigned: number };
+
+/** Roles summary including dynamic grouped status breakdown for consolidated widgets. */
+export type RoleWidgetSummary = RoleSummary & { statuses: EntityStatusCount[] };
 
 /** Which summary figure a count popup explains. */
 export type RoleCountCategory = "total" | "active" | "disabled" | "users_assigned";
@@ -344,6 +361,9 @@ export type SubUserRow = {
 
 /** The three summary figures of a sub-user page. */
 export type SubUserSummary = { total: number; active: number; suspended: number };
+
+/** Sub-user summary including dynamic grouped status breakdown for consolidated widgets. */
+export type SubUserWidgetSummary = SubUserSummary & { statuses: EntityStatusCount[] };
 
 /** Which summary figure a count popup explains. */
 export type SubUserCountCategory = "total" | "active" | "suspended";

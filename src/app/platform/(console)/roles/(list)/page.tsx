@@ -19,5 +19,11 @@ type PageProps = { searchParams: Promise<Record<string, string | string[] | unde
  * Last modified: 2026-10-16
  */
 export default async function PlatformRolesPage({ searchParams }: PageProps) {
-  return <RolesListScreen binding={PLATFORM_ROLE_SCREENS} searchParams={await searchParams} />;
+  return (
+    <RolesListScreen
+      binding={PLATFORM_ROLE_SCREENS}
+      searchParams={await searchParams}
+      enableDateFilterAndConsolidatedWidget
+    />
+  );
 }

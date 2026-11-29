@@ -171,14 +171,14 @@ export function RegistrationList({ page, query, basePath, actions, canReview, ca
       {page.total === 0 ? (
         <EmptyState
           icon="user"
-          title={query.q || query.status !== "all" ? "No registrations match" : "No registrations yet"}
+          title={query.q || query.status !== "all" || query.from || query.to ? "No registrations match" : "No registrations yet"}
           description={
-            query.q || query.status !== "all"
-              ? "Try another search or status, or clear the filters."
+            query.q || query.status !== "all" || query.from || query.to
+              ? "Try another search, status or date range, or clear the filters."
               : "When artists, labels or partners sign up on your portal, their requests appear here for review."
           }
           action={
-            query.q || query.status !== "all" ? (
+            query.q || query.status !== "all" || query.from || query.to ? (
               <Button asChild variant="outline">
                 <Link href={basePath}>Clear filters</Link>
               </Button>

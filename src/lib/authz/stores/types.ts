@@ -67,6 +67,8 @@ export type RoleFilter = {
   excludeRoleId?: string | null;
   /** Database-level ceiling: no active catalog grant outside these allowed keys. */
   assignable?: { allowMaster: boolean; forbiddenKeys: readonly string[] };
+  /** Half-open UTC bounds applied to role updatedAt. */
+  updatedAtRange?: { gte?: Date; lt?: Date };
 };
 
 /** User list filters (database level). */
@@ -78,6 +80,10 @@ export type UserFilter = {
   roleId?: string | null;
   /** Only users that hold some role. */
   assignedOnly?: boolean;
+  /** Half-open UTC bounds applied to user createdAt. */
+  createdAtRange?: { gte?: Date; lt?: Date };
+  /** Half-open UTC bounds applied to the user's assigned role updatedAt. */
+  roleUpdatedAtRange?: { gte?: Date; lt?: Date };
 };
 
 /** A new custom role. */
@@ -178,10 +184,14 @@ export interface AuthzStore {
   /** One page of roles (master roles first, then name, then id). */
   listRoles(filter: RoleFilter, skip: number, take: number): Promise<StoredRole[]>;
   countRoles(filter: RoleFilter): Promise<number>;
+  /** Single grouped query returning raw status -> count mapping for matching roles. */
+  groupRolesByStatus(filter: RoleFilter): Promise<Record<string, number>>;
   findRole(roleId: string): Promise<StoredRole | null>;
   /** One page of users (newest first, then id). */
   listUsers(filter: UserFilter, skip: number, take: number): Promise<StoredUser[]>;
   countUsers(filter: UserFilter): Promise<number>;
+  /** Single grouped query returning raw status -> count mapping for matching users. */
+  groupUsersByStatus(filter: UserFilter): Promise<Record<string, number>>;
   /** A user of the team scope. */
   findUser(userId: string): Promise<StoredUser | null>;
 }

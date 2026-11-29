@@ -5,13 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { NoActiveRoleNotice } from "@/components/shared";
 import { requirePlatformAccess } from "@/lib/authz/platform";
+import { formatDateRangeSummary, parseDateRangeParams } from "@/lib/platform/date-range";
+import { ConsolidatedEntityWidget } from "../_components/consolidated-entity-widget";
+import { DateRangeFilter } from "../_components/date-range-filter";
 import { EmptyState } from "../_components/empty-state";
 import { Icon } from "../_components/icons";
 import { SectionedLayout, type SecondaryMenuItem } from "../_components/secondary-menu";
 import { StatCard } from "../_components/stat-card";
 import { filterNavSections, getNavItem } from "../navigation";
-import { tenantSummaryDetails } from "../tenants/_components/count-details-content";
-import { loadTenantSummary, SUMMARY_UNAVAILABLE } from "../tenants/summary";
+import { TENANT_STATUS_LABELS } from "../tenants/labels";
+import { loadTenantWidgetSummary, SUMMARY_UNAVAILABLE } from "../tenants/summary";
 
 export const metadata: Metadata = { title: getNavItem("dashboard").label };
 
@@ -42,12 +45,19 @@ const MENU_ITEMS: readonly SecondaryMenuItem[] = [
  * Created: 2026-10-14
  * Last modified: 2026-10-16
  */
-export default async function PlatformDashboardPage() {
+type DashboardPageProps = {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function PlatformDashboardPage(props?: DashboardPageProps) {
   // Checked on the server on every request: session and CURRENT privileges.
-  const { access } = await requirePlatformAccess();
+  const { access }  = await requirePlatformAccess();
   const canSeeTenants = access.can("platform.tenants.view");
+  const params        = props?.searchParams ? await props.searchParams : {};
+  const dateRange     = parseDateRangeParams(params);
+  const rangeLabel    = formatDateRangeSummary(dateRange);
   // The tenant figures are real; null when they could not be read (never read without the privilege).
-  const summary = canSeeTenants ? await loadTenantSummary() : null;
+  const summary = canSeeTenants ? await loadTenantWidgetSummary(dateRange) : null;
   // Every module the owner may open, except the page this list is on (same rules as the sidebar).
   const quickAccess = filterNavSections(access.permissions)
     .flatMap((section) => section.items)
@@ -65,27 +75,42 @@ export default async function PlatformDashboardPage() {
         {/* Gated widgets: the tenant figures need platform.tenants.view. */}
         {canSeeTenants ? (
           <section id={SECTION_IDS.summary} aria-labelledby="platform-summary">
-            <h2 id="platform-summary" className="sr-only">Platform at a glance</h2>
-            <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {/* Each tenant figure opens the exact tenants it counts. */}
-              <StatCard
-                label="Total Tenants"
-                icon="building-2"
-                value={summary?.total ?? null}
-                note={summary ? "Registered on your platform" : SUMMARY_UNAVAILABLE}
-                details={summary ? tenantSummaryDetails("all", summary) : undefined}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id="platform-summary" className="text-sm font-semibold text-fg">
+                  Platform at a glance
+                </h2>
+                {rangeLabel ? (
+                  <p className="text-xs text-fg-muted">
+                    Filtered by created date: {rangeLabel}
+                  </p>
+                ) : null}
+              </div>
+              <DateRangeFilter
+                basePath="/platform/dashboard"
+                from={dateRange.from}
+                to={dateRange.to}
+                ariaLabel="Filter platform overview by date range"
               />
-              <StatCard
-                label="Active Tenants"
-                icon="activity"
-                value={summary?.active ?? null}
-                note={summary ? "Accounts marked active" : SUMMARY_UNAVAILABLE}
-                details={summary ? tenantSummaryDetails("active", summary) : undefined}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <ConsolidatedEntityWidget
+                title="Tenants"
+                totalLabel="Total Tenants"
+                icon="building-2"
+                total={summary?.total ?? null}
+                statuses={summary?.statuses ?? null}
+                statusLabels={TENANT_STATUS_LABELS}
+                subtitle={rangeLabel || undefined}
+                unavailableNote={SUMMARY_UNAVAILABLE}
+                className="sm:col-span-2"
               />
               {/* Not collected yet, so no figure (and nothing to open) is shown. */}
-              <StatCard label="Subscription Plans" icon="credit-card" value={null} note="Not configured yet" />
-              <StatCard label="Open Support Requests" icon="life-buoy" value={null} note="Not configured yet" />
-            </dl>
+              <dl className="contents">
+                <StatCard label="Subscription Plans" icon="credit-card" value={null} note="Not configured yet" />
+                <StatCard label="Open Support Requests" icon="life-buoy" value={null} note="Not configured yet" />
+              </dl>
+            </div>
           </section>
         ) : null}
 

@@ -322,3 +322,17 @@ nothing here reads a session, a database or `server-only` code.
   (`page-header-eyebrow`), and `SecondaryMenu` (`secondary-menu`,
   `secondary-menu-link`) scoped strictly under `.platform-theme` CSS rules so
   icon box removal and active styling apply only to the Platform Owner Panel.
+
+## Platform Date Filter & Consolidated Entity Widget (2026-11-29)
+
+- `DateRangeFilter` (`src/app/platform/(console)/_components/date-range-filter.tsx`):
+  minimal filter icon trigger opening a Radix `Popover` (`<search>` + `<form noValidate>`)
+  with optional UTC `Start Date` / `End Date`, blur/submit validation (`Start Date <= End Date`),
+  `Apply` / `Reset` buttons, visible active date chip, and URL state synchronization.
+- `ConsolidatedEntityWidget` (`src/app/platform/(console)/_components/consolidated-entity-widget.tsx`):
+  display-only entity summary card showing entity title, prominent total count,
+  proportional horizontal segmented progress bar (`0`-total safe, consistent gaps,
+  non-zero segment normalization), and dynamic status legend using muted
+  light/dark semantic tokens (`--status-active`, `--status-warning`, `--status-info`,
+  `--status-suspended`, `--status-danger`, `--status-neutral`, `--status-other`)
+  in `globals.css`.

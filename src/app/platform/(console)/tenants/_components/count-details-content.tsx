@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { formatDateRangeSummary } from "@/lib/platform/date-range";
 import type { TenantSummary } from "@/lib/tenants/service";
 import type {
   TenantCountCategory,
@@ -109,18 +110,26 @@ export function tenantListDetails(
   // Pages are counted the same way as in the directory (at least one).
   const pageCount  = Math.max(1, Math.ceil(total / pageSize));
   const searchText = query.q ? `search “${query.q}”` : "no search";
+  const rangeLabel = formatDateRangeSummary({ from: query.from, to: query.to });
   return {
     title: "Tenants in this list",
     description: "The tenants that match the directory's current search and filter.",
     calculation: (
       <>
-        Tenants matching {searchText} and status “{STATUS_FILTER_LABELS[query.status]}”: {total}.
+        Tenants matching {searchText}, status “{STATUS_FILTER_LABELS[query.status]}”
+        {rangeLabel ? `, and created date (${rangeLabel})` : ""}: {total}.
         With {pageSize} per page that makes {pageCount} {pageCount === 1 ? "page" : "pages"}.
       </>
     ),
     records: (
       <TenantCountRecords
-        source={{ kind: "list", q: query.q, status: query.status }}
+        source={{
+          kind: "list",
+          q: query.q,
+          status: query.status,
+          ...(query.from ? { from: query.from } : {}),
+          ...(query.to ? { to: query.to } : {}),
+        }}
         caption="Tenants in this list"
       />
     ),

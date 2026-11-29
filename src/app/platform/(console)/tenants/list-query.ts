@@ -3,6 +3,7 @@
  * the `?notice=` codes. Pure functions, importable from server and client
  * components and from tests.
  */
+import { applyDateRangeSearchParams } from "@/lib/platform/date-range";
 import type { TenantListQuery, TenantListStatusFilter } from "@/lib/tenants/rules";
 
 export const TENANTS_PATH = "/platform/tenants";
@@ -46,6 +47,7 @@ export function tenantListHref(query: Partial<TenantListQuery>): string {
   const params = new URLSearchParams();
   if (query.q) params.set("q", query.q);
   if (query.status && query.status !== "all") params.set("status", query.status);
+  applyDateRangeSearchParams(params, query);
   if (query.page && query.page > 1) params.set("page", String(query.page));
   const search = params.toString();
   return search ? `${TENANTS_PATH}?${search}` : TENANTS_PATH;
@@ -53,16 +55,16 @@ export function tenantListHref(query: Partial<TenantListQuery>): string {
 
 /**
  * Description: Build the directory URL after a filter change.
- * Input: The current query string and the changed search/status.
+ * Input: The current query string and the changed search/status/date bounds.
  * Output: The URL with other parameters kept, the page reset to 1 and the one-off notice dropped.
- * Use case: The toolbar (search and status filter stay in the URL).
+ * Use case: The toolbar (search, status and date filter stay in the URL).
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-29
  */
 export function tenantFilterHref(
   current: string | URLSearchParams,
-  changes: { q?: string; status?: TenantListStatusFilter },
+  changes: { q?: string; status?: TenantListStatusFilter; from?: string; to?: string },
 ): string {
   const params = new URLSearchParams(current);
   params.delete("page");
@@ -75,6 +77,12 @@ export function tenantFilterHref(
   if (changes.status !== undefined) {
     if (changes.status === "all") params.delete("status");
     else params.set("status", changes.status);
+  }
+  if (changes.from !== undefined || changes.to !== undefined) {
+    applyDateRangeSearchParams(params, {
+      from: changes.from ?? params.get("from") ?? "",
+      to: changes.to ?? params.get("to") ?? "",
+    });
   }
   const search = params.toString();
   return search ? `${TENANTS_PATH}?${search}` : TENANTS_PATH;

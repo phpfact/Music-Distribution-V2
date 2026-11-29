@@ -57,6 +57,7 @@ export {
   type DatabaseState,
   getTenantDetails,
   getTenantSummary,
+  getTenantWidgetSummary,
   listTenantCountRecords,
   listTenants,
   type ProvisioningStepState,
@@ -65,7 +66,9 @@ export {
   type TenantHistoryEntry,
   type TenantListPage,
   type TenantListRow,
+  type TenantStatusCountEntry,
   type TenantSummary,
+  type TenantWidgetSummary,
 } from "./queries";
 export {
   getTenantForEdit,

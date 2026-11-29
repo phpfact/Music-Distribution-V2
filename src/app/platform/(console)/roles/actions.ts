@@ -82,8 +82,11 @@ export async function loadRoleRecordsAction(filter: RbacStatusFilter, page: numb
  * Created: 2026-10-16
  * Last modified: 2026-10-16
  */
-export async function loadAssignedUserRecordsAction(page: number): Promise<RecordsResult<AssignedUserWithRoleView>> {
-  return handleLoadAssignedUserRecords(() => authorizePlatformActor("platform.roles.view"), page);
+export async function loadAssignedUserRecordsAction(
+  page: number,
+  dateRange?: { from?: string; to?: string },
+): Promise<RecordsResult<AssignedUserWithRoleView>> {
+  return handleLoadAssignedUserRecords(() => authorizePlatformActor("platform.roles.view"), page, dateRange);
 }
 
 /**

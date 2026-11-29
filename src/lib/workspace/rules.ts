@@ -10,6 +10,7 @@
  * The person rules (full name, email, username, password) are the existing
  * tenant rules (src/lib/tenants/rules.ts), reused so both places stay identical.
  */
+import { parseDateRangeParams } from "@/lib/platform/date-range";
 import {
   checkMasterPassword,
   EMAIL_MAX_LENGTH,
@@ -379,7 +380,7 @@ export const REGISTRATION_FILTERS: readonly { value: RegistrationFilter; label: 
   { value: "rejected",  label: "Rejected" },
 ];
 
-export type RegistrationListQuery = { q: string; status: RegistrationFilter; page: number };
+export type RegistrationListQuery = { q: string; status: RegistrationFilter; page: number; from?: string; to?: string };
 
 /**
  * Description: Read one search parameter that may appear once, several times or not at all.
@@ -418,7 +419,15 @@ export function parseRegistrationListQuery(
   const page      = /^[0-9]{1,5}$/.test(pageText) ? Number(pageText) : NaN;
   const validPage = Number.isInteger(page) && page >= 1 && page <= REGISTRATION_MAX_PAGE;
 
-  return { q, status, page: validPage ? page : 1 };
+  const range = parseDateRangeParams(searchParams);
+
+  return {
+    q,
+    status,
+    page: validPage ? page : 1,
+    ...(range.from ? { from: range.from } : {}),
+    ...(range.to ? { to: range.to } : {}),
+  };
 }
 
 /**
@@ -484,6 +493,12 @@ export type RegistrationPage = {
   pageSize: number;
 };
 
+/** One status count entry returned by grouped registration summary queries. */
+export type RegistrationStatusCount = {
+  status: string;
+  count: number;
+};
+
 /** The registrations summary figures. */
 export type RegistrationSummary = {
   pending: number;
@@ -491,6 +506,11 @@ export type RegistrationSummary = {
   suspended: number;
   rejected: number;
   total: number;
+};
+
+/** Registrations summary including dynamic status breakdown for consolidated widgets. */
+export type RegistrationWidgetSummary = RegistrationSummary & {
+  statuses: RegistrationStatusCount[];
 };
 
 /** What a review Server Action (approve, reject, suspend, reactivate) answers. */

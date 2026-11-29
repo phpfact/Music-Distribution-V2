@@ -205,10 +205,11 @@ export async function handleLoadRoleRecords(
 export async function handleLoadAssignedUserRecords(
   authorize: AuthorizeStep,
   page: unknown,
+  dateRange?: { from?: string; to?: string },
 ): Promise<RecordsResult<AssignedUserWithRoleView>> {
   const authorization = await authorize();
   if (!authorization.ok) return { ok: false, error: authorization.error };
-  const result = await listRoleCountRecords(authorization.actor, "users_assigned", page);
+  const result = await listRoleCountRecords(authorization.actor, "users_assigned", page, dateRange);
   if (!result.ok) return { ok: false, error: result.error };
   if (result.data.kind !== "users") return { ok: false, error: "Choose a valid group of users." };
   return { ok: true, page: toPageView(result.data.page, toAssignedUserWithRoleView) };

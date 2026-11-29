@@ -173,6 +173,9 @@ function roleWhere(actor: WorkspaceActor, filter: RoleFilter): Prisma.RoleWhereI
   }
   if (filter.status && filter.status !== "all") and.push({ status: filter.status });
   if (filter.excludeRoleId) and.push({ id: { not: filter.excludeRoleId } });
+  if (filter.updatedAtRange && (filter.updatedAtRange.gte || filter.updatedAtRange.lt)) {
+    and.push({ updatedAt: filter.updatedAtRange });
+  }
   if (filter.assignable) {
     // Existing domain/customer conditions stay in AND; options cannot escape their hierarchy.
     const custom: Prisma.RoleWhereInput = {
@@ -219,6 +222,12 @@ function userWhere(actor: WorkspaceActor, filter: UserFilter): Prisma.UserWhereI
   }
   if (filter.roleId) and.push({ roleAssignment: { is: { roleId: filter.roleId } } });
   if (filter.assignedOnly) and.push({ roleAssignment: { isNot: null } });
+  if (filter.createdAtRange && (filter.createdAtRange.gte || filter.createdAtRange.lt)) {
+    and.push({ createdAt: filter.createdAtRange });
+  }
+  if (filter.roleUpdatedAtRange && (filter.roleUpdatedAtRange.gte || filter.roleUpdatedAtRange.lt)) {
+    and.push({ roleAssignment: { is: { role: { updatedAt: filter.roleUpdatedAtRange } } } });
+  }
   return { AND: and };
 }
 
@@ -553,6 +562,15 @@ export function createWorkspaceStore(db: TenantDb, actor: WorkspaceActor): Authz
       return db.role.count({ where: roleWhere(actor, filter) });
     },
 
+    async groupRolesByStatus(filter): Promise<Record<string, number>> {
+      const groups = await db.role.groupBy({
+        where: roleWhere(actor, filter),
+        by: ["status"],
+        _count: { _all: true },
+      });
+      return Object.fromEntries(groups.map((group) => [group.status, group._count._all]));
+    },
+
     async findRole(roleId): Promise<StoredRole | null> {
       const rows = await readRoles(db, actor, { where: { AND: [{ id: roleId }, roleScopeWhere(actor)] } });
       return rows[0] ?? null;
@@ -571,6 +589,26 @@ export function createWorkspaceStore(db: TenantDb, actor: WorkspaceActor): Authz
 
     async countUsers(filter): Promise<number> {
       return db.user.count({ where: userWhere(actor, filter) });
+    },
+
+    async groupUsersByStatus(filter): Promise<Record<string, number>> {
+      if (actor.scope.kind === "customer") {
+        // Customer tree combines user.status and customer.status when evaluating active vs suspended.
+        const [active, suspended] = await Promise.all([
+          db.user.count({ where: userWhere(actor, { ...filter, status: "active" }) }),
+          db.user.count({ where: userWhere(actor, { ...filter, status: "suspended" }) }),
+        ]);
+        const result: Record<string, number> = {};
+        if (active > 0) result.active = active;
+        if (suspended > 0) result.disabled = suspended;
+        return result;
+      }
+      const groups = await db.user.groupBy({
+        where: userWhere(actor, filter),
+        by: ["status"],
+        _count: { _all: true },
+      });
+      return Object.fromEntries(groups.map((group) => [group.status, group._count._all]));
     },
 
     async findUser(userId): Promise<StoredUser | null> {
