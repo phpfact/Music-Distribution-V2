@@ -65,8 +65,8 @@ export const PLATFORM_NAV_SECTIONS: readonly PlatformNavSection[] = [
     ],
   },
   {
-    id: "platform-management",
-    label: "Platform management",
+    id: "tenant-management",
+    label: "Tenant management",
     items: [
       {
         id: "tenants",
@@ -77,6 +77,12 @@ export const PLATFORM_NAV_SECTIONS: readonly PlatformNavSection[] = [
         status: "available",
         permission: "platform.tenants.view",
       },
+    ],
+  },
+  {
+    id: "platform-management",
+    label: "Platform management",
+    items: [
       {
         id: "roles",
         label: "Roles & Privileges",

@@ -117,3 +117,17 @@ The isolated navigation branch passes `npm run typecheck`, `npm run lint`, and `
   `bg-accent-soft` on active items, neutral hover states, and neutral initials
   avatars while preserving cookie persistence, RBAC filtering, and masked account
   reveals.
+
+## Separate Tenant Management section (2026-11-29)
+
+- Split `Tenant Management` (`/platform/tenants`, `platform.tenants.view`) out of
+  the `Platform management` aside group into its own `Tenant management`
+  (`tenant-management`) section placed right after `Overview` and before
+  `Platform management`.
+- Section order in `PLATFORM_NAV_SECTIONS`: `Overview` (`overview`) →
+  `Tenant management` (`tenant-management`) → `Platform management`
+  (`platform-management`) → `System` (`system`).
+- Existing item `id` (`tenants`), `label` (`Tenant Management`), `href`, `icon`,
+  `permission`, privilege filtering (`filterNavSections` drops empty sections
+  when `platform.tenants.view` is absent), topbar breadcrumbs, dashboard quick
+  access, and tenant module logic remain unchanged.
