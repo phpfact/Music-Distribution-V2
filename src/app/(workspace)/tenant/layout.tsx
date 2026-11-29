@@ -2,14 +2,18 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { AnnouncementBarHost } from "@/components/notifications/announcement-bar-host";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { AuthPageGuard, PermissionSync } from "@/components/shared";
 import { WorkspaceThemeRoot } from "@/components/workspace/theme-root";
 import { ThemeSwitch } from "@/components/workspace/theme-switch";
+import { listActiveTenantAnnouncements } from "@/lib/notifications/announcements";
+import { listInboxNotifications } from "@/lib/notifications/inbox";
 import { getViewerAppearanceState } from "@/lib/workspace/appearance";
 import { getWorkspace } from "@/lib/workspace/context";
 import { requireTenantAccess } from "@/lib/authz/workspace";
 import { saveTenantAppearanceAction, tenantFingerprintAction, tenantLogoutAction } from "./actions";
-import { TENANT_APPEARANCE_PATH, TENANT_SIDEBAR_COOKIE, tenantDashboardConfig } from "./navigation";
+import { TENANT_APPEARANCE_PATH, TENANT_NOTIFICATIONS_PATH, TENANT_SIDEBAR_COOKIE, tenantDashboardConfig } from "./navigation";
 
 /**
  * Description: Title every tenant-area page with the tenant's name.
@@ -47,11 +51,19 @@ export default async function TenantLayout({ children }: Readonly<{ children: Re
   // Step 1: tenant from the Host header + this area's own session.
   const area = await requireTenantAccess();
 
-  // Step 2: the user's appearance (personal → workspace default → application default).
-  const appearance = await getViewerAppearanceState(area.db, {
-    userId: area.user.id,
-    canManageWorkspace: area.authz.can("tenant.appearance.manage_workspace"),
-  });
+  // Step 2: the user's appearance (personal → workspace default → application default),
+  // active Staff Announcement Bar items, and unread Software Notifications count.
+  const [appearance, announcements, inboxMeta] = await Promise.all([
+    getViewerAppearanceState(area.db, {
+      userId: area.user.id,
+      canManageWorkspace: area.authz.can("tenant.appearance.manage_workspace"),
+    }),
+    listActiveTenantAnnouncements(area.db, area.user.id),
+    listInboxNotifications(
+      { scope: "tenant_user", tenantId: area.tenant.id, userId: area.user.id, area: "tenant", db: area.db },
+      { page: 1, pageSize: 1 },
+    ),
+  ]);
 
   // Step 3: the sidebar preference of this area (first paint matches the last choice)
   // and the navigation filtered by the user's privileges.
@@ -69,12 +81,20 @@ export default async function TenantLayout({ children }: Readonly<{ children: Re
         logoutAction={tenantLogoutAction}
         sidebarOpen={sidebarCookie !== "false"}
         sidebarCookie={TENANT_SIDEBAR_COOKIE}
+        topBanner={<AnnouncementBarHost initialAnnouncements={announcements} />}
         headerActions={
-          <ThemeSwitch
-            appearance={appearance.appearance}
-            saveAction={saveTenantAppearanceAction}
-            settingsHref={TENANT_APPEARANCE_PATH}
-          />
+          <div className="flex items-center gap-2">
+            <NotificationBell
+              panel="tenant"
+              inboxHref={TENANT_NOTIFICATIONS_PATH}
+              initialUnreadCount={inboxMeta.unreadCount}
+            />
+            <ThemeSwitch
+              appearance={appearance.appearance}
+              saveAction={saveTenantAppearanceAction}
+              settingsHref={TENANT_APPEARANCE_PATH}
+            />
+          </div>
         }
       >
         {children}

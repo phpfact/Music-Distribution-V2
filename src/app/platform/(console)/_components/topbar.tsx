@@ -6,7 +6,8 @@ import type { Ref } from "react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { findActiveNavItem, getNavItem, type PlatformNavSection } from "../navigation";
+import { NotificationBell } from "@/components/notifications/notification-bell";
+import { findActiveNavChild, findActiveNavItem, getNavItem, type PlatformNavSection } from "../navigation";
 import { Icon } from "./icons";
 import { ProfileMenu } from "./profile-menu";
 import { ThemeToggle } from "./theme-toggle";
@@ -21,6 +22,7 @@ type TopbarProps = {
   drawerOpen: boolean;
   onOpenDrawer: () => void;
   menuToggleRef: Ref<HTMLButtonElement>;
+  initialUnreadCount?: number;
 };
 
 /**
@@ -31,12 +33,13 @@ type TopbarProps = {
  * Use case: retain route context and accessible controls on every console page.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-29
  */
-export function Topbar({ username, roleLabel, sections, drawerId, drawerOpen, onOpenDrawer, menuToggleRef }: TopbarProps) {
-  const pathname = usePathname();
-  const current  = findActiveNavItem(pathname, sections.flatMap((section) => section.items));
-  const child    = current?.children?.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
+export function Topbar({ username, roleLabel, sections, drawerId, drawerOpen, onOpenDrawer, menuToggleRef, initialUnreadCount = 0 }: TopbarProps) {
+  const pathname      = usePathname();
+  const current       = findActiveNavItem(pathname, sections.flatMap((section) => section.items));
+  const child         = findActiveNavChild(pathname, current);
+  const fallbackTitle = pathname.startsWith("/platform/notifications/inbox") ? "Notifications / My Inbox" : "Platform";
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-header px-4 backdrop-blur-md supports-[backdrop-filter]:bg-header sm:px-6 lg:px-8">
@@ -51,12 +54,13 @@ export function Topbar({ username, roleLabel, sections, drawerId, drawerOpen, on
           </BreadcrumbItem>
           <BreadcrumbSeparator className="hidden sm:block" />
           <BreadcrumbItem className="min-w-0">
-            <BreadcrumbPage className="block truncate font-medium text-fg">{child ? `${current?.label} / ${child.label}` : current?.label ?? "Platform"}</BreadcrumbPage>
+            <BreadcrumbPage className="block truncate font-medium text-fg">{child ? `${current?.label} / ${child.label}` : current?.label ?? fallbackTitle}</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
+        <NotificationBell panel="platform" inboxHref="/platform/notifications/inbox" initialUnreadCount={initialUnreadCount} />
         <ThemeToggle />
         <Separator orientation="vertical" className="h-4" />
         <ProfileMenu username={username} roleLabel={roleLabel} />

@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { AuthPageGuard, PermissionSync } from "@/components/shared";
 import { WorkspaceThemeRoot } from "@/components/workspace/theme-root";
 import { ThemeSwitch } from "@/components/workspace/theme-switch";
+import { listInboxNotifications } from "@/lib/notifications/inbox";
 import { getViewerAppearanceState } from "@/lib/workspace/appearance";
 import { getWorkspace } from "@/lib/workspace/context";
 import { requireCustomerAccess } from "@/lib/authz/workspace";
 import { customerFingerprintAction, customerLogoutAction, saveCustomerAppearanceAction } from "./actions";
-import { CUSTOMER_APPEARANCE_PATH, CUSTOMER_SIDEBAR_COOKIE, customerDashboardConfig } from "./navigation";
+import { CUSTOMER_APPEARANCE_PATH, CUSTOMER_NOTIFICATIONS_PATH, CUSTOMER_SIDEBAR_COOKIE, customerDashboardConfig } from "./navigation";
 
 /**
  * Description: Title every customer-area page with the tenant's name.
@@ -47,8 +49,15 @@ export default async function CustomerLayout({ children }: Readonly<{ children: 
   // Step 1: tenant from the Host header + this area's own session.
   const area = await requireCustomerAccess();
 
-  // Step 2: the customer's appearance (personal → workspace default → application default).
-  const appearance = await getViewerAppearanceState(area.db, { userId: area.user.id, canManageWorkspace: false });
+  // Step 2: the customer's appearance (personal → workspace default → application default)
+  // and unread Software Notifications count. Note: Customer Portal intentionally receives NO Announcement Bar.
+  const [appearance, inboxMeta] = await Promise.all([
+    getViewerAppearanceState(area.db, { userId: area.user.id, canManageWorkspace: false }),
+    listInboxNotifications(
+      { scope: "tenant_user", tenantId: area.tenant.id, userId: area.user.id, area: "customer", db: area.db },
+      { page: 1, pageSize: 1 },
+    ),
+  ]);
 
   // Step 3: the sidebar preference of this area and the privilege-filtered navigation.
   const sidebarCookie = (await cookies()).get(CUSTOMER_SIDEBAR_COOKIE.name)?.value;
@@ -66,11 +75,18 @@ export default async function CustomerLayout({ children }: Readonly<{ children: 
         sidebarOpen={sidebarCookie !== "false"}
         sidebarCookie={CUSTOMER_SIDEBAR_COOKIE}
         headerActions={
-          <ThemeSwitch
-            appearance={appearance.appearance}
-            saveAction={saveCustomerAppearanceAction}
-            settingsHref={CUSTOMER_APPEARANCE_PATH}
-          />
+          <div className="flex items-center gap-2">
+            <NotificationBell
+              panel="customer"
+              inboxHref={CUSTOMER_NOTIFICATIONS_PATH}
+              initialUnreadCount={inboxMeta.unreadCount}
+            />
+            <ThemeSwitch
+              appearance={appearance.appearance}
+              saveAction={saveCustomerAppearanceAction}
+              settingsHref={CUSTOMER_APPEARANCE_PATH}
+            />
+          </div>
         }
       >
         {children}

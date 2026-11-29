@@ -24,6 +24,10 @@ const ADDED_AFTER_RBAC: readonly string[] = ["tenant.customers.view", "tenant.cu
 const ADDED_AFTER_RBAC_PLATFORM: readonly string[] = [
   "platform.tenants.storage",
   "platform.users.delete",
+  "platform.notifications.view",
+  "platform.notifications.create",
+  "platform.notifications.retry",
+  "platform.notifications.settings",
 ];
 /** The platform privileges the rbac migration itself mirrors. */
 const rbacPlatformKeys = (): string[] =>

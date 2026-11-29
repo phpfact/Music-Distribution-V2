@@ -56,7 +56,18 @@ export type AuditAction =
   | "tenant_module.enabled"
   | "tenant_module.disabled"
   | "authz.denied"
-  | "authz.escalation_blocked";
+  | "authz.escalation_blocked"
+  // Centralized Notification Engine (.vibe/memory/notification-engine.md).
+  | "notification.created"
+  | "notification.dispatched"
+  | "notification.retried"
+  | "notification.announcement_updated"
+  | "notification.email_config_saved"
+  | "notification.email_config_tested"
+  | "notification.push_config_saved"
+  | "notification.push_config_validated"
+  | "notification.push_test_sent"
+  | "notification.channel_toggled";
 
 type AuditMetadataValue = string | number | boolean | null | string[] | AuditRequestContext;
 

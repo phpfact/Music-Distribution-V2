@@ -18,6 +18,7 @@ export type PlatformNavId =
   | "roles"
   | "users"
   | "subscriptions"
+  | "notifications"
   | "settings"
   | "support";
 
@@ -102,6 +103,20 @@ export const PLATFORM_NAV_SECTIONS: readonly PlatformNavSection[] = [
         permission: "platform.users.view",
       },
       {
+        id: "notifications",
+        label: "Notifications",
+        href: "/platform/notifications",
+        icon: "bell",
+        description: "Create, dispatch, monitor, and retry multi-channel notifications across tenants and users.",
+        status: "available",
+        permission: "platform.notifications.view",
+        children: [
+          { label: "Notification History", href: "/platform/notifications", icon: "bell" },
+          { label: "Create Notification", href: "/platform/notifications/new", icon: "send", permission: "platform.notifications.create" },
+          { label: "My Inbox", href: "/platform/notifications/inbox", icon: "bell-ring" },
+        ],
+      },
+      {
         id: "subscriptions",
         label: "Subscription & Plans",
         href: "/platform/subscriptions",
@@ -125,6 +140,7 @@ export const PLATFORM_NAV_SECTIONS: readonly PlatformNavSection[] = [
         children: [
           { label: "Appearance", href: "/platform/settings/appearance", icon: "sun" },
           { label: "Modules", href: "/platform/settings/modules", icon: "layout-grid", permission: "platform.modules.manage" },
+          { label: "Notifications", href: "/platform/settings/notifications", icon: "bell", permission: "platform.notifications.settings" },
         ],
       },
       {
@@ -243,6 +259,29 @@ export function findActiveNavItem(
   for (const item of items) {
     if (!isNavItemActive(item, pathname)) continue;
     if (!active || item.href.length > active.href.length) active = item;
+  }
+  return active;
+}
+
+/**
+ * Description: Find the most specific matching child navigation link under an active nav item.
+ * Input: The current pathname and optional parent nav item.
+ * Output: Longest-matching PlatformNavChild or undefined.
+ * Use case: Sidebar and topbar active child highlighting when sibling hrefs share a prefix (e.g. /platform/notifications vs /platform/notifications/new).
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+export function findActiveNavChild(
+  pathname: string,
+  item: PlatformNavItem | undefined,
+): PlatformNavChild | undefined {
+  if (!item?.children || item.children.length === 0) return undefined;
+  const path                    = normalizePathname(pathname);
+  let active: PlatformNavChild | undefined;
+  for (const child of item.children) {
+    if (path !== child.href && !path.startsWith(`${child.href}/`)) continue;
+    if (!active || child.href.length > active.href.length) active = child;
   }
   return active;
 }

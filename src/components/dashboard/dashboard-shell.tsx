@@ -14,7 +14,9 @@ type DashboardShellProps = {
   sidebarOpen: boolean;
   /** The area's preference cookie: name and the only path it is sent to. */
   sidebarCookie: { name: string; path: string };
-  /** Controls on the right of the header (theme switch). */
+  /** Optional thin top announcement strip (used ONLY on the tenant staff workspace). */
+  topBanner?: ReactNode;
+  /** Controls on the right of the header (theme switch, notification bell). */
   headerActions?: ReactNode;
   children: ReactNode;
 };
@@ -37,6 +39,7 @@ export function DashboardShell({
   logoutAction,
   sidebarOpen,
   sidebarCookie,
+  topBanner,
   headerActions,
   children,
 }: DashboardShellProps) {
@@ -53,7 +56,8 @@ export function DashboardShell({
       }
     >
       <AppSidebar variant="inset" config={config} logoutAction={logoutAction} />
-      <SidebarInset>
+      <SidebarInset className="overflow-hidden">
+        {topBanner}
         <SiteHeader config={config} actions={headerActions} />
         <div className="flex flex-1 flex-col">
           <div

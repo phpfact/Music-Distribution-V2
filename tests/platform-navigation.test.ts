@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getInitials } from "@/app/platform/(console)/_components/initials";
 import {
   filterNavSections,
+  findActiveNavChild,
   findActiveNavItem,
   getNavItem,
   isNavItemActive,
@@ -18,7 +19,7 @@ describe("the platform navigation", () => {
     }))).toEqual([
       { id: "overview", label: "Overview", items: ["dashboard"] },
       { id: "tenant-management", label: "Tenant management", items: ["tenants"] },
-      { id: "platform-management", label: "Platform management", items: ["roles", "users", "subscriptions"] },
+      { id: "platform-management", label: "Platform management", items: ["roles", "users", "notifications", "subscriptions"] },
       { id: "system", label: "System", items: ["settings", "support"] },
     ]);
   });
@@ -32,20 +33,22 @@ describe("the platform navigation", () => {
     }
   });
 
-  it("offers dashboard, tenant management, roles, sub-platform owners and settings; other modules remain planned", () => {
+  it("offers dashboard, tenant management, roles, sub-platform owners, notifications and settings; other modules remain planned", () => {
     const available = PLATFORM_NAV_ITEMS.filter((item) => item.status === "available");
-    expect(available.map((item) => item.id)).toEqual(["dashboard", "tenants", "roles", "users", "settings"]);
+    expect(available.map((item) => item.id)).toEqual(["dashboard", "tenants", "roles", "users", "notifications", "settings"]);
   });
 
   it("gates each managed module by its privilege (role-privilege-management.md, Navigation)", () => {
     expect(getNavItem("tenants").permission).toBe("platform.tenants.view");
     expect(getNavItem("roles").permission).toBe("platform.roles.view");
     expect(getNavItem("users").permission).toBe("platform.users.view");
+    expect(getNavItem("notifications").permission).toBe("platform.notifications.view");
     expect(getNavItem("dashboard").permission).toBeUndefined();
     expect(getNavItem("subscriptions").permission).toBeUndefined();
     expect(getNavItem("settings").children?.map((child) => [child.href, child.permission])).toEqual([
       ["/platform/settings/appearance", undefined],
       ["/platform/settings/modules", "platform.modules.manage"],
+      ["/platform/settings/notifications", "platform.notifications.settings"],
     ]);
   });
 });
@@ -68,11 +71,21 @@ describe("filterNavSections", () => {
       "overview", "tenant-management", "platform-management", "system",
     ]);
     expect(ids(["platform.tenants.view"])).toEqual(["dashboard", "tenants", "subscriptions", "settings", "support"]);
-    expect(ids(["platform.roles.view", "platform.users.view"])).toEqual([
-      "dashboard", "roles", "users", "subscriptions", "settings", "support",
+    expect(ids(["platform.roles.view", "platform.users.view", "platform.notifications.view"])).toEqual([
+      "dashboard", "roles", "users", "notifications", "subscriptions", "settings", "support",
     ]);
-    const settings = filterNavSections(["platform.modules.manage"]).flatMap((section) => section.items).find((item) => item.id === "settings");
-    expect(settings?.children?.map((child) => child.label)).toEqual(["Appearance", "Modules"]);
+    const settings = filterNavSections(["platform.modules.manage", "platform.notifications.settings"])
+      .flatMap((section) => section.items)
+      .find((item) => item.id === "settings");
+    expect(settings?.children?.map((child) => child.label)).toEqual(["Appearance", "Modules", "Notifications"]);
+  });
+
+  it("picks the longest matching child link via findActiveNavChild", () => {
+    const notifications = getNavItem("notifications");
+    expect(findActiveNavChild("/platform/notifications", notifications)?.href).toBe("/platform/notifications");
+    expect(findActiveNavChild("/platform/notifications/new", notifications)?.href).toBe("/platform/notifications/new");
+    expect(findActiveNavChild("/platform/notifications/inbox", notifications)?.href).toBe("/platform/notifications/inbox");
+    expect(findActiveNavChild("/platform/notifications/some-uuid", notifications)?.href).toBe("/platform/notifications");
   });
 
   it("finds the active item only among the visible ones when asked", () => {

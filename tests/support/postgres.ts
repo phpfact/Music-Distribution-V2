@@ -80,6 +80,20 @@ export async function clearPlatformTables(db: Client): Promise<void> {
   if (!name.endsWith(TEST_DATABASE_SUFFIX)) {
     throw new Error("refusing to clear tables outside the test database");
   }
+  await db.query("DELETE FROM notification_jobs");
+  await db.query("DELETE FROM notification_events");
+  await db.query("DELETE FROM notification_retry_requests");
+  await db.query("DELETE FROM notification_delivery_attempts");
+  await db.query("DELETE FROM notification_deliveries");
+  await db.query("DELETE FROM notification_recipients");
+  await db.query("DELETE FROM notification_selected_channels");
+  await db.query("DELETE FROM notification_selected_tenants");
+  await db.query("DELETE FROM notifications");
+  await db.query("DELETE FROM platform_software_notifications");
+  await db.query("DELETE FROM platform_push_subscriptions");
+  await db.query("DELETE FROM email_dispatch_logs");
+  await db.query("DELETE FROM email_configurations");
+  await db.query("DELETE FROM push_provider_configs");
   await db.query("DELETE FROM platform_owner_sessions");
   await db.query("DELETE FROM platform_owners");
   await db.query("DELETE FROM platform_roles WHERE system_key IS NULL");
@@ -87,7 +101,7 @@ export async function clearPlatformTables(db: Client): Promise<void> {
 }
 
 /**
- * Empties the tenant tables (and `secrets`, which only tenants use so far).
+ * Empties the tenant tables (and `secrets`, which only tenants and notification configs use).
  * Only ever in a scratch database, checked as in clearPlatformTables. Audit
  * events are kept: nothing references them.
  */
@@ -98,6 +112,17 @@ export async function clearTenantTables(db: Client): Promise<void> {
     throw new Error("refusing to clear tables outside the test database");
   }
   await cleanupScratchStorage(db);
+  await db.query("DELETE FROM notification_jobs");
+  await db.query("DELETE FROM notification_events");
+  await db.query("DELETE FROM notification_retry_requests");
+  await db.query("DELETE FROM notification_delivery_attempts");
+  await db.query("DELETE FROM notification_deliveries");
+  await db.query("DELETE FROM notification_recipients");
+  await db.query("DELETE FROM notification_selected_channels");
+  await db.query("DELETE FROM notification_selected_tenants");
+  await db.query("DELETE FROM notifications");
+  await db.query("DELETE FROM email_configurations");
+  await db.query("DELETE FROM push_provider_configs");
   await db.query("DELETE FROM tenant_buckets");
   await db.query("DELETE FROM tenant_provisioning_steps");
   await db.query("DELETE FROM tenant_provisioning_runs");

@@ -87,6 +87,7 @@ const MODULES = [
   { key: "platform.roles", domain: "platform", label: "Roles & Privileges", description: "Platform roles and the privileges they grant.", core: true, sortOrder: 500 },
   { key: "platform.users", domain: "platform", label: "Sub-Platform Owners", description: "The Platform Owner's team accounts.", core: true, sortOrder: 600 },
   { key: "platform.modules", domain: "platform", label: "Platform Modules", description: "The platform-wide switch of every platform module.", core: true, sortOrder: 700 },
+  { key: "platform.notifications", domain: "platform", label: "Notifications", description: "Centralized multi-channel notification creation, history, retries and provider settings.", core: false, sortOrder: 800 },
   // Tenant domain (tenant database)
   { key: "tenant.registrations", domain: "tenant", label: "Customer Registrations", description: "Customer sign-up requests and customer accounts.", core: false, sortOrder: 100 },
   // Added 2026-10-17 (.vibe/memory/customer-management.md): sorted right after registrations.
@@ -164,6 +165,11 @@ const PERMISSIONS = [
   { key: "platform.users.delete", module: "platform.users", action: "delete", label: "Delete Sub-Platform Owners", description: "Delete Sub-Platform Owner accounts safely.", requires: ["platform.users.view"], sortOrder: 650 },
   // platform.modules (core)
   { key: "platform.modules.manage", module: "platform.modules", action: "manage", label: "Manage platform modules", description: "Switch platform modules on or off for everyone.", requires: [], sortOrder: 710 },
+  // platform.notifications (.vibe/memory/notification-engine.md)
+  { key: "platform.notifications.view", module: "platform.notifications", action: "view", label: "View notifications", description: "Open notification history, delivery statuses and attempt details.", requires: [], sortOrder: 810 },
+  { key: "platform.notifications.create", module: "platform.notifications", action: "create", label: "Create and send notifications", description: "Compose and dispatch multi-channel notifications to eligible tenants and users.", requires: ["platform.notifications.view"], sortOrder: 820 },
+  { key: "platform.notifications.retry", module: "platform.notifications", action: "retry", label: "Retry and manage notifications", description: "Retry eligible failed channels and manage announcement visibility.", requires: ["platform.notifications.view"], sortOrder: 830 },
+  { key: "platform.notifications.settings", module: "platform.notifications", action: "settings", label: "Manage notification settings", description: "Configure Email SMTP accounts, Firebase FCM push settings and channel switches.", requires: ["platform.notifications.view"], sortOrder: 840 },
   // tenant.registrations
   { key: "tenant.registrations.view", module: "tenant.registrations", action: "view", label: "View customer registrations", description: "Open the customer registrations page and its counts.", requires: [], sortOrder: 110 },
   { key: "tenant.registrations.review", module: "tenant.registrations", action: "review", label: "Approve and reject registrations", description: "Approve or reject customer registrations.", requires: ["tenant.registrations.view"], sortOrder: 120 },

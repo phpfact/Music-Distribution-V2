@@ -14,6 +14,7 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NEXT_PHASE === "phase-production-build") return;
 
-  const { validateStartupConfig } = await import("./lib/startup");
+  const { validateStartupConfig, startRuntimeServices } = await import("./lib/startup");
   validateStartupConfig();
+  await startRuntimeServices();
 }
