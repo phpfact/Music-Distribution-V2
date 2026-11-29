@@ -51,8 +51,8 @@ export function StatCard({ label, icon, value, note, details }: StatCardProps) {
     <Card className="relative min-w-0 gap-0 overflow-hidden p-3.5 shadow-xs sm:p-4">
       <div className="flex items-center justify-between gap-2.5">
         <dt className="text-xs font-medium text-fg-muted truncate sm:text-sm">{label}</dt>
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-soft text-primary sm:size-8">
-          <Icon name={icon} className="size-3.5 sm:size-4" />
+        <span data-slot="stat-card-icon" className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-soft text-primary sm:size-8">
+          <Icon name={icon} className="size-4" />
         </span>
       </div>
       <dd className="mt-2 sm:mt-2.5">

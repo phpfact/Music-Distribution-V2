@@ -11,19 +11,19 @@ const STATUS: Record<
   { icon: IconName; srLabel: string; className: string }
 > = {
   pass: {
-    icon: "check",
-    srLabel: "Passed",
-    className: "bg-success/10 text-success",
+    icon:      "check",
+    srLabel:   "Passed",
+    className: "text-success",
   },
   warn: {
-    icon: "alert-triangle",
-    srLabel: "Warning",
-    className: "bg-warning/10 text-warning",
+    icon:      "alert-triangle",
+    srLabel:   "Warning",
+    className: "text-warning",
   },
   fail: {
-    icon: "x",
-    srLabel: "Failed",
-    className: "bg-destructive/10 text-destructive",
+    icon:      "x",
+    srLabel:   "Failed",
+    className: "text-destructive",
   },
 };
 
@@ -117,10 +117,8 @@ export function ConnectionChecks({ ok, checks }: ConnectionChecksProps) {
 function CheckIcon({ status }: { status: CheckStatus }) {
   const { icon, className } = STATUS[status];
   return (
-    <span
-      className={`grid size-5 shrink-0 place-items-center rounded-full ${className}`}
-    >
-      <Icon name={icon} className="size-3.5" />
+    <span className={`grid size-5 shrink-0 place-items-center ${className}`}>
+      <Icon name={icon} className="size-4" />
     </span>
   );
 }

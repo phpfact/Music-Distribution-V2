@@ -89,33 +89,31 @@ export default async function PlatformDashboardPage() {
           </section>
         ) : null}
 
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
-          <Card id={SECTION_IDS.quick} role="region" aria-labelledby="quick-access" className="min-w-0">
-            <CardHeader>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
+          <Card id={SECTION_IDS.quick} role="region" aria-labelledby="quick-access" className="min-w-0 gap-0 py-0">
+            <CardHeader className="border-b border-border px-5 py-4">
               <CardTitle>
-                <h2 id="quick-access" className="text-base font-semibold tracking-tight">Quick access</h2>
+                <h2 id="quick-access" className="text-base font-semibold tracking-tight text-fg">Quick access</h2>
               </CardTitle>
-              <CardDescription>Jump straight to any part of the platform.</CardDescription>
+              <CardDescription className="text-xs sm:text-sm">Jump straight to any part of the platform.</CardDescription>
             </CardHeader>
-            <CardContent>
-              <ul className="grid gap-3 sm:grid-cols-2">
+            <CardContent className="p-4 sm:p-5">
+              <ul className="grid gap-2.5 sm:grid-cols-2">
                 {quickAccess.map((item) => (
                   <li key={item.id} className="min-w-0">
                     <Button
                       asChild
                       variant="outline"
-                      className="group h-full w-full items-start justify-start gap-3 rounded-xl bg-background/50 p-4 text-left whitespace-normal hover:border-primary/40 hover:bg-accent-soft"
+                      className="group h-full w-full items-start justify-start gap-3 rounded-lg border-border bg-surface-2/35 p-3.5 text-left whitespace-normal shadow-none hover:border-line-strong hover:bg-surface-hover"
                     >
                       <Link href={item.href}>
-                        <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-primary shadow-xs">
-                          <Icon name={item.icon} className="size-[18px]" />
-                        </span>
+                        <Icon name={item.icon} className="mt-0.5 size-4 shrink-0 text-fg-muted transition-colors group-hover:text-primary" />
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-fg">{item.label}</span>
+                            <span className="text-sm font-medium text-fg">{item.label}</span>
                             {item.status === "planned" ? (
-                              <Badge variant="secondary" className="text-[9px]">
-                                Coming soon
+                              <Badge variant="outline" className="h-4 rounded px-1.5 py-0 text-[10px] font-normal text-fg-subtle">
+                                Soon
                               </Badge>
                             ) : null}
                           </span>
@@ -123,7 +121,7 @@ export default async function PlatformDashboardPage() {
                         </span>
                         <Icon
                           name="arrow-right"
-                          className="size-4 shrink-0 self-center text-fg-subtle motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
+                          className="size-4 shrink-0 self-center text-fg-subtle motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 group-hover:text-fg"
                         />
                       </Link>
                     </Button>
@@ -133,14 +131,14 @@ export default async function PlatformDashboardPage() {
             </CardContent>
           </Card>
 
-          <Card id={SECTION_IDS.activity} role="region" aria-labelledby="recent-activity" className="min-w-0">
-            <CardHeader className="flex flex-row items-center justify-between gap-3">
+          <Card id={SECTION_IDS.activity} role="region" aria-labelledby="recent-activity" className="min-w-0 gap-0 py-0">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border px-5 py-4">
               <CardTitle>
-                <h2 id="recent-activity" className="text-base font-semibold tracking-tight">Recent activity</h2>
+                <h2 id="recent-activity" className="text-base font-semibold tracking-tight text-fg">Recent activity</h2>
               </CardTitle>
-              <Badge variant="secondary" className="text-[10px]">Coming soon</Badge>
+              <Badge variant="outline" className="text-[10px] font-normal text-fg-subtle">Coming soon</Badge>
             </CardHeader>
-            <CardContent className="flex flex-1">
+            <CardContent className="flex flex-1 p-5">
               {/* The shared empty state: illustration, heading, description; no action exists yet. */}
               <EmptyState
                 size="sm"

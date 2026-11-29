@@ -13,9 +13,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { EmptyState, Notice, SensitiveValue } from "@/components/shared";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -37,15 +36,10 @@ import { DirectoryPaging } from "@/components/rbac/directory-parts";
 import { formatRbacDate } from "@/components/rbac/format";
 import { hasRbacFilters, rbacListHref, type RbacListQuery } from "@/components/rbac/list-href";
 import { MasterBadge, PrimaryBadge, SelfBadge, UserStatusBadge } from "@/components/rbac/role-badges";
-import type { PageView, RbacActionResult, RoleOptionView, SubUserRowView, UserStatusChange } from "@/components/rbac/types";
+import type { PageView, RoleOptionView, SubUserRowView, UserStatusChange } from "@/components/rbac/types";
 import { PlatformOwnerDetailsDialog } from "./platform-owner-details-dialog";
 import { ChangeRoleDialog, DeletePlatformOwnerDialog, ResetPasswordDialog } from "./platform-owner-quick-dialogs";
-import {
-  changePlatformOwnerRoleAction,
-  deleteSubPlatformOwnerAction,
-  resetPlatformOwnerPasswordAction,
-  setSubPlatformOwnerStatusAction,
-} from "../actions";
+import { setSubPlatformOwnerStatusAction } from "../actions";
 
 export function NoValue() {
   return (
@@ -123,6 +117,7 @@ export function PlatformOwnersDirectory({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [success, setSuccess] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Dialog states
   const [viewingUserId, setViewingUserId] = useState<string | null>(null);
@@ -133,18 +128,20 @@ export function PlatformOwnersDirectory({
   const filtered = hasRbacFilters(query);
 
   function handleDone(message: string) {
+    setActionError(null);
     setSuccess(message);
     startTransition(() => router.refresh());
   }
 
   async function handleToggleStatus(user: SubUserRowView) {
+    setActionError(null);
     const change: UserStatusChange = user.status === "active" ? "suspend" : "reactivate";
     const res = await setSubPlatformOwnerStatusAction(user.id, change);
     if (res.ok) {
       handleDone(res.message);
     } else {
       setSuccess(null);
-      alert(res.error);
+      setActionError(res.error);
     }
   }
 
@@ -153,6 +150,12 @@ export function PlatformOwnersDirectory({
       {success ? (
         <Notice variant="success" onDismiss={() => setSuccess(null)}>
           {success}
+        </Notice>
+      ) : null}
+
+      {actionError ? (
+        <Notice variant="error" onDismiss={() => setActionError(null)}>
+          {actionError}
         </Notice>
       ) : null}
 
@@ -305,12 +308,12 @@ export function PlatformOwnersDirectory({
                                 <DropdownMenuItem onClick={() => handleToggleStatus(row)}>
                                   {row.status === "active" ? (
                                     <>
-                                      <BanIcon className="mr-2 size-4 text-amber-600" />
+                                      <BanIcon className="mr-2 size-4 text-warning" />
                                       <span>Deactivate Owner</span>
                                     </>
                                   ) : (
                                     <>
-                                      <RotateCcwIcon className="mr-2 size-4 text-emerald-600" />
+                                      <RotateCcwIcon className="mr-2 size-4 text-success" />
                                       <span>Activate Owner</span>
                                     </>
                                   )}
@@ -349,7 +352,7 @@ export function PlatformOwnersDirectory({
               const canDelete = manageable && permissions.delete;
 
               return (
-                <li key={row.id} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+                <li key={row.id} className="flex flex-col gap-3 rounded-lg border border-border bg-surface-2/30 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <OwnerName row={row} />
                     <UserStatusBadge status={row.status} />
@@ -437,12 +440,12 @@ export function PlatformOwnersDirectory({
                             <DropdownMenuItem onClick={() => handleToggleStatus(row)}>
                               {row.status === "active" ? (
                                 <>
-                                  <BanIcon className="mr-2 size-4 text-amber-600" />
+                                  <BanIcon className="mr-2 size-4 text-warning" />
                                   <span>Deactivate</span>
                                 </>
                               ) : (
                                 <>
-                                  <RotateCcwIcon className="mr-2 size-4 text-emerald-600" />
+                                  <RotateCcwIcon className="mr-2 size-4 text-success" />
                                   <span>Activate</span>
                                 </>
                               )}

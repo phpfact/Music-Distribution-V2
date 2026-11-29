@@ -206,3 +206,21 @@ proceeds under that revised requirement; browser results are not claimed.
 - The UI's `canManageGlobal` comes from the same privilege (resolved by the
   service from the owner's role).
 - Change history: 2026-10-16 — audited privilege check in the action.
+
+## Natural Black UI Redesign (2026-11-29)
+
+- `DEFAULT_APPEARANCE` in `src/lib/appearance/preferences.ts` changed to
+  `{ theme: "dark", accent: "neutral", width: "default" }`. Existing saved DB
+  overrides (`light`/`system`/accents) remain untouched and functional.
+- `ThemeRoot` (`src/app/platform/theme-root.tsx`) forces the dark Natural Black
+  base class on `/platform/login` while still honoring the DB-resolved `accent`
+  color dynamically; authenticated console routes follow the resolved theme
+  (`dark` / `light` / `system`).
+- `src/app/globals.css` adds scoped `.platform-theme` Natural Black dark/light
+  surface tokens (`--canvas`, `--sidebar`, `--header`, `--surface`, `--surface-2`,
+  `--surface-elevated`, `--surface-input`, `--surface-hover`, `--line-strong`,
+  `--card-shadow`, `--popover-shadow`, contrast/forced-colors media queries, and
+  native scrollbar fallback rules) without altering `.workspace-theme`.
+- `feedback.ts`, `appearance-settings.tsx`, and `theme-preview.tsx` updated for
+  `"Dark, Neutral, and Default Width"` reset copy and layered sidebar/header
+  preview fidelity.

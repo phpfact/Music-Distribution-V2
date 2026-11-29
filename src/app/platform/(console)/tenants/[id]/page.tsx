@@ -344,7 +344,7 @@ function DetailCard({ id, title, icon, actions, children }: DetailCardProps) {
     <section id={id} aria-labelledby={titleId}>
       <Card className="h-full min-w-0 gap-0 py-0">
         {/* min-h keeps headers with and without buttons the same height, so side-by-side cards line up. */}
-        <CardHeader className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
+        <CardHeader className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
           <CardTitle
             id={titleId}
             role="heading"
@@ -1087,7 +1087,7 @@ function HistoryCard({ tenant }: { tenant: TenantDetails }) {
           {tenant.history.map((entry, index) => (
             <li key={`${entry.occurredAt}-${index}`} className="flex gap-3">
               <div className="flex flex-col items-center">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-fg-muted">
+                <span className="grid size-6 shrink-0 place-items-center py-0.5 text-fg-muted">
                   <Icon name={HISTORY_ICONS[entry.action]} className="size-4" />
                 </span>
                 {index < tenant.history.length - 1 ? (

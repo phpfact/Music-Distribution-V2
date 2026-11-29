@@ -202,7 +202,7 @@ export function ResetMasterPassword({
               <Label
                 key={option.value}
                 htmlFor={`${uid}-${option.value}`}
-                className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/10"
+                className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface-2/30 p-3 transition-colors hover:bg-surface-hover has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent-soft"
               >
                 <RadioGroupItem
                   id={`${uid}-${option.value}`}

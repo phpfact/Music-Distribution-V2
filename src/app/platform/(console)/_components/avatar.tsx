@@ -31,7 +31,7 @@ export function Avatar({ name, src, size = "md" }: AvatarProps) {
   return (
     <UiAvatar aria-hidden="true" className={`${SIZES[size]} shrink-0 border border-border`}>
       {src ? <AvatarImage src={src} alt="" className="object-cover" /> : null}
-      <AvatarFallback className={`bg-primary/10 font-semibold text-primary ${INITIAL_SIZES[size]}`}>
+      <AvatarFallback className={`bg-surface-2 font-medium text-fg-muted ${INITIAL_SIZES[size]}`}>
         {getInitials(name)}
       </AvatarFallback>
     </UiAvatar>

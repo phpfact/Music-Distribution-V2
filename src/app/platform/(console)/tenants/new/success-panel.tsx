@@ -154,10 +154,11 @@ export function SuccessPanel({
     <section aria-labelledby={titleId}>
       <Card className="gap-0 overflow-hidden py-0">
         <CardContent className="flex flex-col gap-6 p-5 sm:p-7">
-          <div className="flex gap-4">
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-success/10 text-success">
-              <Icon name="circle-check" className="size-6" />
-            </span>
+          <div className="flex items-start gap-3">
+            <Icon
+              name="circle-check"
+              className="mt-1 size-5 shrink-0 text-success"
+            />
             <div className="min-w-0 flex-1">
               <h2
                 ref={headingRef}
@@ -224,7 +225,7 @@ export function SuccessPanel({
           ) : null}
 
           {generatedMasterPassword ? (
-            <div className="rounded-lg border border-primary/40 bg-primary/10 p-4">
+            <div className="rounded-lg border border-line-strong bg-surface-2/60 p-4">
               <p className="text-sm font-semibold text-fg">Master password</p>
               <SensitiveValue
                 value={generatedMasterPassword}

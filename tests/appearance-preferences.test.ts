@@ -54,9 +54,9 @@ describe("supported appearance values", () => {
   });
 });
 
-describe("default theme (CLAUDE.md: shadcn's black-and-white neutral look)", () => {
-  it("defaults to Light / Neutral / Default Width", () => {
-    expect(DEFAULT_APPEARANCE).toStrictEqual({ theme: "light", accent: "neutral", width: "default" });
+describe("default theme (shadcn Natural Black dark neutral look)", () => {
+  it("defaults to Dark / Neutral / Default Width", () => {
+    expect(DEFAULT_APPEARANCE).toStrictEqual({ theme: "dark", accent: "neutral", width: "default" });
   });
 
   it("lists Neutral first, with shadcn's neutral primary in light and dark", () => {
@@ -80,7 +80,7 @@ describe("responsive width presets", () => {
 });
 
 describe("appearance precedence", () => {
-  it("prefers a personal override, then global, then Light/Neutral", () => {
+  it("prefers a personal override, then global, then Dark/Neutral", () => {
     expect(resolveAppearance(personal, global)).toStrictEqual({ appearance: personal, source: "personal" });
     expect(resolveAppearance(null, global)).toStrictEqual({ appearance: global, source: "global" });
     expect(resolveAppearance(null, null)).toStrictEqual({ appearance: DEFAULT_APPEARANCE, source: "default" });
@@ -99,7 +99,7 @@ describe("appearance precedence", () => {
     result.appearance.theme = "light";
     expect(personal.theme).toBe("dark");
     const fallback = resolveAppearance(null, null);
-    fallback.appearance.theme = "dark";
-    expect(DEFAULT_APPEARANCE.theme).toBe("light");
+    fallback.appearance.theme = "light";
+    expect(DEFAULT_APPEARANCE.theme).toBe("dark");
   });
 });

@@ -58,7 +58,7 @@ const ROW_CLASS = "grid min-w-0 gap-5 border-b border-border px-5 py-7 sm:grid-c
  * Last modified: 2026-10-15
  */
 function themeName(appearance: Appearance): string {
-  return THEMES.find((item) => item.value === appearance.theme)?.label ?? "Light";
+  return THEMES.find((item) => item.value === appearance.theme)?.label ?? "Dark";
 }
 
 /**
@@ -90,7 +90,7 @@ function widthName(appearance: Appearance): string {
 /**
  * Description: Describe a whole appearance in one line.
  * Input: A complete validated appearance.
- * Output: "Light · Neutral · Default Width".
+ * Output: "Dark · Neutral · Default Width".
  * Use case: The "Currently saved" badge and the dialogs.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
@@ -317,14 +317,14 @@ function AppearanceForm({ saved, initialFeedback }: { saved: AppearanceState; in
   return (
     <div className={cn("mx-auto flex w-full flex-col gap-4 sm:gap-5", pageWidthClass(saved.appearance.width))}>
       <header className="min-w-0">
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary sm:text-[11px]">Your workspace</p>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-fg-muted sm:text-[11px]">Your workspace</p>
         <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Settings</h1>
         <p className="mt-1 text-xs text-muted-foreground sm:text-sm">Make the platform feel like your own.</p>
       </header>
       <nav aria-label="Settings" className="border-b border-border pb-2.5">
-        <Button asChild variant="ghost" className="h-8 gap-2 px-3 text-xs sm:text-sm bg-accent-soft text-primary">
+        <Button asChild variant="ghost" className="h-8 gap-2 border border-border bg-accent-soft px-3 text-xs font-medium text-foreground sm:text-sm">
           <a href="/platform/settings/appearance" aria-current="page">
-            <Icon name="sun" className="size-3.5 sm:size-4" />
+            <Icon name="sun" className="size-3.5 text-primary sm:size-4" />
             Appearance
           </a>
         </Button>
@@ -483,7 +483,7 @@ function AppearanceForm({ saved, initialFeedback }: { saved: AppearanceState; in
             </section>
           </CardContent>
 
-          <CardFooter className="flex flex-col gap-4 bg-muted/40 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <CardFooter className="flex flex-col gap-4 border-t border-border bg-surface-2/40 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
             <Button type="button" variant="ghost" onClick={() => openDialog("reset")} disabled={pending}>
               <Icon name="refresh-cw" className="size-4" />
               Default
@@ -542,8 +542,10 @@ function AppearanceForm({ saved, initialFeedback }: { saved: AppearanceState; in
               <div
                 key={target}
                 className={cn(
-                  "flex items-start gap-3 rounded-xl border p-4",
-                  scope === target ? "border-primary bg-accent-soft" : "border-border",
+                  "flex items-start gap-3 rounded-lg border p-4 transition-colors",
+                  scope === target
+                    ? "border-primary bg-accent-soft"
+                    : "border-border bg-surface-2/30",
                   unavailable && "opacity-60",
                 )}
               >
@@ -683,7 +685,12 @@ function AppearanceChoice({ id, value, label, description, selected, preview }: 
   preview: ReactNode;
 }) {
   return (
-    <Card className={cn("min-w-0 gap-3 p-3 shadow-none", selected && "border-primary ring-1 ring-primary")}>
+    <Card
+      className={cn(
+        "min-w-0 gap-3 p-3 shadow-none transition-colors hover:border-line-strong",
+        selected && "border-primary bg-accent-soft/40 ring-1 ring-primary",
+      )}
+    >
       <Label htmlFor={id} className="block cursor-pointer">{preview}</Label>
       <div className="flex items-center gap-2">
         <RadioGroupItem id={id} value={value} aria-describedby={`${id}-description`} />

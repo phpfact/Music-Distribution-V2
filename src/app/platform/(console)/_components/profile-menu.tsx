@@ -66,16 +66,16 @@ export function ProfileMenu({ username, roleLabel }: ProfileMenuProps) {
             type="button"
             variant="ghost"
             aria-label="Account menu"
-            className="h-10 max-w-full gap-2 px-1.5 sm:pr-2"
+            className="h-8 max-w-full gap-2 rounded-md px-1.5 text-fg hover:bg-accent sm:pr-2"
           >
             {/* Role initials: the username's letters would reveal part of it. */}
             <Avatar name={roleLabel} size="sm" />
-            <span className="hidden max-w-[10rem] truncate text-sm font-medium sm:block">
+            <span className="hidden max-w-[10rem] truncate text-xs font-medium sm:block">
               {roleLabel}
             </span>
             <Icon
               name="chevron-down"
-              className={`size-4 shrink-0 text-muted-foreground motion-safe:transition-transform ${open ? "rotate-180" : ""}`}
+              className={`size-3.5 shrink-0 text-fg-muted motion-safe:transition-transform ${open ? "rotate-180" : ""}`}
             />
           </Button>
         </DropdownMenuTrigger>

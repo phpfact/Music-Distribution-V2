@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeftIcon, PencilIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
+import { ArrowLeftIcon, PencilIcon, ShieldCheckIcon } from "lucide-react";
+import { Avatar } from "@/app/platform/(console)/_components/avatar";
 import { SUB_PLATFORM_OWNER_SCREENS } from "@/app/platform/(console)/rbac-bindings";
 import { MasterBadge, PrimaryBadge, UserStatusBadge } from "@/components/rbac/role-badges";
-import { ActorFallback, DeniedScreen, ScreenFrame } from "@/components/rbac/screens/screen-parts";
+import { ActorFallback, ScreenFrame } from "@/components/rbac/screens/screen-parts";
 import { SensitiveValue } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -75,12 +76,10 @@ export default async function PlatformOwnerDetailsPage({ params }: PageProps) {
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="grid size-12 place-items-center rounded-xl border bg-muted text-foreground">
-                  <UserIcon className="size-6 text-primary" />
-                </div>
+                <Avatar name={user.fullName} size="md" />
                 <div>
                   <div className="flex items-center gap-2">
-                    <CardTitle className="text-xl font-bold">{user.fullName}</CardTitle>
+                    <CardTitle className="text-lg font-semibold">{user.fullName}</CardTitle>
                     {user.isPrimary ? <PrimaryBadge /> : null}
                   </div>
                   <CardDescription>
@@ -134,19 +133,19 @@ export default async function PlatformOwnerDetailsPage({ params }: PageProps) {
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <ShieldCheckIcon className="size-5 text-primary" />
-              <CardTitle className="text-lg">Assigned Role & RBAC Permissions</CardTitle>
+              <ShieldCheckIcon className="size-4 text-fg-muted" aria-hidden="true" />
+              <CardTitle className="text-base">Assigned Role & RBAC Permissions</CardTitle>
             </div>
             <CardDescription>
-              This platform owner's access is strictly constrained by this role's configured privileges.
+              This platform owner&apos;s access is strictly constrained by this role&apos;s configured privileges.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {user.role ? (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-2/50 p-3">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-base">{user.role.name}</span>
+                    <span className="text-sm font-semibold">{user.role.name}</span>
                     {user.role.isMaster ? <MasterBadge /> : null}
                   </div>
                   <Badge variant="outline" className="text-xs">
@@ -159,7 +158,7 @@ export default async function PlatformOwnerDetailsPage({ params }: PageProps) {
                     {user.role.permissions.map((perm) => (
                       <div
                         key={perm.key}
-                        className="flex flex-col gap-1 rounded-md border bg-card p-3 shadow-xs"
+                        className="flex flex-col gap-1 rounded-md border border-border bg-surface-2/35 p-3"
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-semibold text-foreground">{perm.label}</span>

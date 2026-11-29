@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { filterNavSections } from "../navigation";
 import { sidebarCookie } from "../sidebar-preference";
 import { Icon } from "./icons";
@@ -87,40 +88,45 @@ export function ConsoleShell({ username, roleLabel, permissions, initialCollapse
     document.cookie = sidebarCookie(next);
   }
 
+  const collapseButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      onClick={toggleCollapsed}
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      aria-expanded={!collapsed}
+      aria-controls={asideId}
+      className={`h-9 w-full gap-2.5 rounded-md text-xs text-fg-muted hover:text-fg ${collapsed ? "justify-center px-0" : "justify-start px-2.5"}`}
+    >
+      <Icon name="panel-left" className="size-4 shrink-0" />
+      {collapsed ? null : <span className="truncate">Collapse sidebar</span>}
+    </Button>
+  );
+
   return (
     <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-      <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:border focus:border-border focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-ring">
+      <div className="flex h-dvh overflow-hidden bg-canvas text-fg">
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-md focus:border focus:border-border focus:bg-surface-elevated focus:px-3.5 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-ring">
           Skip to content
         </a>
 
         <aside
           id={asideId}
-          className={`hidden shrink-0 flex-col border-r border-border bg-card transition-[width] duration-200 motion-reduce:transition-none lg:flex ${collapsed ? "w-[4.5rem]" : "w-[17rem] overflow-hidden"}`}
+          className={`hidden shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-200 motion-reduce:transition-none lg:flex ${collapsed ? "w-[3.75rem]" : "w-[16rem] overflow-hidden"}`}
         >
           <Sidebar
             sections={sections}
             collapsed={collapsed}
             footer={
-              <div className="shrink-0 border-t border-border p-3">
-                {collapsed ? null : (
-                  <div className="mx-1 mb-3 flex items-center gap-2.5 rounded-xl border border-border bg-background px-3 py-3">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Icon name="shield-check" className="size-4" /></span>
-                    <div className="min-w-0"><p className="truncate text-xs font-semibold">Owner workspace</p><p className="mt-0.5 text-[11px] text-muted-foreground">Platform administration</p></div>
-                  </div>
+              <div className="shrink-0 border-t border-border p-2.5">
+                {collapsed ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>{collapseButton}</TooltipTrigger>
+                    <TooltipContent side="right" sideOffset={10}>Expand sidebar</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  collapseButton
                 )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={toggleCollapsed}
-                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                  aria-expanded={!collapsed}
-                  aria-controls={asideId}
-                  className={`h-10 w-full gap-3 rounded-xl text-xs text-muted-foreground ${collapsed ? "justify-center px-0" : "justify-start px-3"}`}
-                >
-                  <Icon name="panel-left" className="size-5 shrink-0" />
-                  {collapsed ? null : <span className="truncate">Collapse sidebar</span>}
-                </Button>
               </div>
             }
           />
@@ -130,7 +136,7 @@ export function ConsoleShell({ username, roleLabel, permissions, initialCollapse
           <Topbar username={username} roleLabel={roleLabel} sections={sections} drawerId={drawerId} drawerOpen={drawerOpen} onOpenDrawer={() => setDrawerOpen(true)} menuToggleRef={menuToggleRef} />
           <main id="main-content" tabIndex={-1} className="relative flex-1 overflow-y-auto focus:outline-none">
             {/* Full Width removes only the content cap, keeping mobile gutters. */}
-            <div style={{ maxWidth: "var(--platform-content-max-width, 96rem)" }} className="mx-auto w-full px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6">
+            <div style={{ maxWidth: "var(--platform-content-max-width, 96rem)" }} className="mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
               {children}
             </div>
           </main>
@@ -141,7 +147,7 @@ export function ConsoleShell({ username, roleLabel, permissions, initialCollapse
         id={drawerId}
         side="left"
         showCloseButton={false}
-        className="w-72 max-w-[85vw] gap-0 p-0 sm:max-w-[85vw]"
+        className="w-72 max-w-[85vw] gap-0 border-r border-border bg-sidebar p-0 sm:max-w-[85vw]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (!window.matchMedia(DESKTOP_QUERY).matches) menuToggleRef.current?.focus();
@@ -155,8 +161,8 @@ export function ConsoleShell({ username, roleLabel, permissions, initialCollapse
           onNavigate={() => setDrawerOpen(false)}
           headerAction={
             <SheetClose asChild>
-              <Button type="button" variant="ghost" size="icon" aria-label="Close navigation" className="ml-auto size-9 shrink-0 text-muted-foreground">
-                <Icon name="x" className="size-5" />
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="Close navigation" className="ml-auto shrink-0 text-fg-muted hover:text-fg">
+                <Icon name="x" className="size-4" />
               </Button>
             </SheetClose>
           }

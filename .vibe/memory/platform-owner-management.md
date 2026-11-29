@@ -80,4 +80,5 @@
 
 ## Change History
 - **2026-11-24:** Complete implementation of Platform Owner Management module with email, phone, last login, view details, change role, reset password, safe deletion, and role permission UI controls.
+- **2026-11-29:** Visual polish and lint cleanup for Platform Owners UI (`users/[id]/page.tsx`, `platform-owners-directory.tsx`, `platform-owner-details-dialog.tsx`, `platform-owner-form.tsx`, `platform-owner-quick-dialogs.tsx`): replaced decorative icon boxes with shared `Avatar`, replaced `alert()` error handling on status toggle with inline `<Notice variant="error">`, refactored details modal effect to avoid synchronous `setState`, replaced hardcoded `text-emerald-600`/`text-amber-600` with semantic tokens, and removed unused imports/unescaped quotes.
 - **Author:** Mr. Sachin Sharma

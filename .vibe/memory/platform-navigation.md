@@ -106,3 +106,14 @@ The isolated navigation branch passes `npm run typecheck`, `npm run lint`, and `
 - Change history: 2026-10-16 — navigation filtered by privilege, new entries,
   role name in the account menu, PermissionSync. 2026-10-16 — the Roles &
   Privileges and Sub-Platform Owners entries now open real pages.
+
+## Natural Black UI Redesign (2026-11-29)
+
+- `ConsoleShell`, `Sidebar`, `Topbar`, `Avatar`, `ThemeToggle`, `ProfileMenu`,
+  `PageHeader`, and `SecondaryMenu` refined for layered Natural Black surfaces
+  (`bg-sidebar` navigation rail, `bg-header` sticky topbar, `bg-canvas` workspace),
+  `h-14` aligned header bars, `16rem` / `3.75rem` sidebar widths, bare outline
+  brand icon (removed `bg-primary rounded-xl` tile), thin `2px` accent bar +
+  `bg-accent-soft` on active items, neutral hover states, and neutral initials
+  avatars while preserving cookie persistence, RBAC filtering, and masked account
+  reveals.

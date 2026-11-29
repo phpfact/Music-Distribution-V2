@@ -172,7 +172,7 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
   }
 
   return (
-    <form action={formAction} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+    <form action={formAction} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       {state.formError ? (
         <Alert variant="destructive">
           <Icon name="alert-triangle" className="size-4" />
@@ -180,8 +180,8 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
         </Alert>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={usernameId}>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={usernameId} className="text-sm font-medium text-fg">
           Username <span aria-hidden="true" className="text-destructive">*</span>
         </Label>
         {/* Usernames are sensitive: masked until the eye button reveals them. */}
@@ -200,7 +200,6 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
           placeholder="Enter your username"
           onBlur={(event) => validateOnBlur("username", event.currentTarget)}
           onChange={(event) => validateWhileTyping("username", event.currentTarget.value)}
-          className="h-12 px-3.5 text-base"
         />
         {usernameError ? (
           <p id={usernameErrorId} className={FIELD_ERROR_CLASS}>
@@ -209,8 +208,8 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={passwordId}>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={passwordId} className="text-sm font-medium text-fg">
           Password <span aria-hidden="true" className="text-destructive">*</span>
         </Label>
         <PasswordInput
@@ -226,7 +225,6 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
           placeholder="Enter your password"
           onBlur={(event) => validateOnBlur("password", event.currentTarget)}
           onChange={(event) => validateWhileTyping("password", event.currentTarget.value)}
-          className="h-12 px-3.5 text-base"
         />
         {passwordError ? (
           <p id={passwordErrorId} className={FIELD_ERROR_CLASS}>
@@ -239,11 +237,10 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
       <Button
         type="submit"
         disabled={pending}
-        className="mt-1 h-12 w-full"
+        className="mt-2 h-10 w-full font-medium"
       >
         {pending ? <Spinner /> : null}
         {pending ? "Signing in…" : "Sign in"}
-        {pending ? null : <Icon name="arrow-right" className="size-4" />}
       </Button>
     </form>
   );

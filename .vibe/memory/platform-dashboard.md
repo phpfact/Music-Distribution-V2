@@ -111,3 +111,16 @@ permission gate prevented access. No rendered-browser results are claimed.
   details: `role-privilege-management.md`, "RBAC pages (all panels)".
 - Change history: 2026-10-16 — dashboard got its own `loading.tsx` (same
   skeleton) when the console-wide one was removed.
+
+## Natural Black UI Redesign (2026-11-29)
+
+- `/platform/login` (`login/page.tsx` and `login-form.tsx`) redesigned into a
+  2-column Natural Black layout (`bg-sidebar` left editorial panel + `bg-canvas`
+  centered auth card) using minimal outline icons with zero icon boxes, rings, or
+  decorative circles while preserving all `useActionState` / no-JS form POST
+  flows and validation.
+- `dashboard/page.tsx` retains `<h1 className="sr-only">Dashboard</h1>` and
+  replaces `Quick access` square icon boxes with bare outline icons beside
+  clean card copy; `.platform-theme` rules strip box/ring wrappers from
+  `StatCard`, `FormSection`, `EmptyState`, `ComingSoon`, and tenant status/history
+  icons inside the Platform Owner Panel.

@@ -23,8 +23,8 @@ export function ThemeToggle() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button asChild variant="ghost" size="icon" className="size-9 text-muted-foreground">
-          <Link href="/platform/settings/appearance" aria-label="Appearance settings"><Icon name={dark ? "moon" : "sun"} className="size-5" /></Link>
+        <Button asChild variant="ghost" size="icon-sm" className="text-fg-muted hover:text-fg">
+          <Link href="/platform/settings/appearance" aria-label="Appearance settings"><Icon name={dark ? "moon" : "sun"} className="size-4" /></Link>
         </Button>
       </TooltipTrigger>
       <TooltipContent>Appearance settings</TooltipContent>
