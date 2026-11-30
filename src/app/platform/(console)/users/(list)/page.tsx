@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PlusIcon } from "lucide-react";
-import { ConsolidatedEntityWidget } from "@/app/platform/(console)/_components/consolidated-entity-widget";
 import { DateRangeFilter } from "@/app/platform/(console)/_components/date-range-filter";
 import { getNavItem } from "@/app/platform/(console)/navigation";
 import { SUB_PLATFORM_OWNER_SCREENS } from "@/app/platform/(console)/rbac-bindings";
+import { loadSubPlatformOwnerRecordsAction } from "@/app/platform/(console)/users/actions";
 import { parseRbacListQuery } from "@/components/rbac/list-href";
+import { SubUsersSummary } from "@/components/rbac/rbac-summary";
 import { RbacToolbar } from "@/components/rbac/rbac-toolbar";
 import { rbacNoticeMessage } from "@/components/rbac/screens/notices";
 import { ActorFallback, LoadFailed, ScreenFrame } from "@/components/rbac/screens/screen-parts";
@@ -15,7 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { holdsPrivilege } from "@/lib/authz/management-common";
 import { toPageView, toSubUserListQuery, toSubUserRowView } from "@/lib/authz/management-view";
 import { listRoleFilterOptions } from "@/lib/authz/role-filter";
-import { getSubUserWidgetSummary, listSubUsers } from "@/lib/authz/sub-user-service";
+import { getSubUserSummary, listSubUsers } from "@/lib/authz/sub-user-service";
 import { formatDateRangeSummary } from "@/lib/platform/date-range";
 import { PlatformOwnersDirectory } from "../_components/platform-owners-directory";
 
@@ -63,7 +64,7 @@ export default async function PlatformOwnersPage({ searchParams }: PageProps) {
   const notice     = rbacNoticeMessage(resolvedParams.notice);
 
   const [summary, page, roleOptions] = await Promise.all([
-    getSubUserWidgetSummary(actor, dateRange),
+    getSubUserSummary(actor, dateRange),
     listSubUsers(actor, toSubUserListQuery(resolvedParams)),
     listRoleFilterOptions(actor, query.role),
   ]);
@@ -123,16 +124,12 @@ export default async function PlatformOwnersPage({ searchParams }: PageProps) {
               ariaLabel="Filter Platform Owners by date range"
             />
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <ConsolidatedEntityWidget
-              title="Sub-Platform Owners"
-              totalLabel="Total Sub-Platform Owners"
-              icon="user"
-              total={summary.data.total}
-              statuses={summary.data.statuses}
-              subtitle={rangeLabel || undefined}
-            />
-          </div>
+          <SubUsersSummary
+            counts={summary.data}
+            nounPlural={binding.plural}
+            loadUsers={loadSubPlatformOwnerRecordsAction}
+            dateRange={dateRange}
+          />
         </section>
 
         <section id={LIST_SECTIONS.directory.id} aria-labelledby="platform-owners-directory-heading">

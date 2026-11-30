@@ -183,10 +183,11 @@ export async function handleLoadRoleRecords(
   authorize: AuthorizeStep,
   filter: RbacStatusFilter,
   page: unknown,
+  dateRange?: { from?: string; to?: string },
 ): Promise<RecordsResult<RoleRowView>> {
   const authorization = await authorize();
   if (!authorization.ok) return { ok: false, error: authorization.error };
-  const result = await listRoleCountRecords(authorization.actor, roleCountCategory(filter), page);
+  const result = await listRoleCountRecords(authorization.actor, roleCountCategory(filter), page, dateRange);
   if (!result.ok) return { ok: false, error: result.error };
   // Only a roles figure answers with roles ("users_assigned" has its own loader).
   if (result.data.kind !== "roles") return { ok: false, error: "Choose a valid group of roles." };
@@ -347,10 +348,11 @@ export async function handleLoadSubUserRecords(
   authorize: AuthorizeStep,
   filter: RbacStatusFilter,
   page: unknown,
+  dateRange?: { from?: string; to?: string },
 ): Promise<RecordsResult<SubUserRowView>> {
   const authorization = await authorize();
   if (!authorization.ok) return { ok: false, error: authorization.error };
-  const result = await listSubUserCountRecords(authorization.actor, subUserCountCategory(filter), page);
+  const result = await listSubUserCountRecords(authorization.actor, subUserCountCategory(filter), page, dateRange);
   return result.ok ? { ok: true, page: toPageView(result.data.page, toSubUserRowView) } : { ok: false, error: result.error };
 }
 

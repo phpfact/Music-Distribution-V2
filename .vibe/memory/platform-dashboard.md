@@ -136,3 +136,14 @@ permission gate prevented access. No rendered-browser results are claimed.
   values + dynamic unknown statuses, proportional segmented progress bar,
   no click/drilldown modals), while keeping `Subscription Plans` and `Open
   Support Requests` `StatCard`s intact.
+
+## Separate Individual Dashboard Widgets (2026-11-30)
+
+- Removed `ConsolidatedEntityWidget` and restored separate independent
+  `StatCard` widgets (`Total Tenants`, `Active Tenants`, `Subscription Plans`,
+  `Open Support Requests`) in a responsive 4-column grid (`grid-cols-1
+  sm:grid-cols-2 xl:grid-cols-4`).
+- Preserved `DateRangeFilter` on `Platform at a glance` (`loadTenantSummary(dateRange)`),
+  clickable `CountDetails` popups (passing active `dateRange` to
+  `TenantCountRecords`), icons on each `StatCard`, and zero colored separator
+  lines or decorative progress bars.

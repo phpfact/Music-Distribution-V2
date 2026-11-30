@@ -346,13 +346,21 @@ export async function listSubUserCountRecords(
   actor: AuthzActor,
   category: unknown,
   page: unknown,
+  dateRange?: DateRangeInput | null,
 ): Promise<QueryResult<SubUserCountRecords>> {
   if (!holdsPrivilege(actor, "usersView")) return forbidden(actor);
   const known = SUB_USER_COUNT_CATEGORIES.find((candidate) => candidate === category);
   if (!known) return { ok: false, reason: "validation", error: "Choose a figure to explain." };
   try {
     const status = known === "total" ? "all" : known;
-    const rows   = await teamPage(actor, { q: "", status, roleId: null, page: parseManagementPage(page) });
+    const rows   = await teamPage(actor, {
+      q: "",
+      status,
+      roleId: null,
+      ...(dateRange?.from ? { from: dateRange.from } : {}),
+      ...(dateRange?.to ? { to: dateRange.to } : {}),
+      page: parseManagementPage(page),
+    });
     const calculation =
       known === "total"
         ? `Every account in this list, active and suspended: ${rows.total}.`

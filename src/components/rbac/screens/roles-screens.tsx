@@ -18,20 +18,19 @@
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ConsolidatedEntityWidget } from "@/app/platform/(console)/_components/consolidated-entity-widget";
 import { DateRangeFilter } from "@/app/platform/(console)/_components/date-range-filter";
 import { AssignedUsersTable } from "@/components/rbac/assigned-users";
 import { formatRbacDate, privilegeCountText } from "@/components/rbac/format";
 import { parseRbacListQuery } from "@/components/rbac/list-href";
 import { PrivilegeList } from "@/components/rbac/privilege-list";
-import { AssignedUserRecords, RolePrivilegesRecords, RoleUsersRecords } from "@/components/rbac/rbac-records";
+import { RolePrivilegesRecords, RoleUsersRecords } from "@/components/rbac/rbac-records";
 import { RolesSummary } from "@/components/rbac/rbac-summary";
 import { RbacToolbar } from "@/components/rbac/rbac-toolbar";
 import { RoleEditor } from "@/components/rbac/role-editor";
 import { AboveAuthorityBadge, RoleStatusBadge, SystemRoleBadge } from "@/components/rbac/role-badges";
 import { RolesDirectory } from "@/components/rbac/roles-directory";
 import type { AssignedUserView } from "@/components/rbac/types";
-import { CountDetails, FormSection, SectionedLayout, StatCard, type SecondaryMenuItem } from "@/components/shared";
+import { CountDetails, FormSection, SectionedLayout, type SecondaryMenuItem } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { holdsPrivilege } from "@/lib/authz/management-common";
@@ -49,7 +48,6 @@ import {
   getRoleDetails,
   getRoleEditorModel,
   getRoleSummary,
-  getRoleWidgetSummary,
   listAssignableRoles,
   listRoles,
 } from "@/lib/authz/role-service";
@@ -84,13 +82,13 @@ type RolesListScreenProps = {
   /** The panel's binding (paths, texts, page guard, bound Server Actions). */
   binding: RoleScreenBinding;
   searchParams: SearchParams;
-  /** Platform Owner opt-in: show DateRangeFilter (roles.updatedAt) + consolidated Roles widget + Users assigned card. */
-  enableDateFilterAndConsolidatedWidget?: boolean;
+  /** Platform Owner opt-in: show DateRangeFilter (roles.updatedAt) alongside the individual summary StatCards. */
+  enableDateFilter?: boolean;
 };
 
 /**
  * Description: The roles list of a panel (UI spec "Roles list").
- * Input: The panel's binding, URL query, and optional Platform-specific consolidated summary mode.
+ * Input: The panel's binding, URL query, and optional Platform-specific date-range filter toggle.
  * Output: Without `*.roles.view` the access-denied state (nothing read).
  *   Otherwise PageHeader ("Create role" only with `*.roles.create`), the
  *   one-off notice, the top secondary menu, summary section,
@@ -100,12 +98,12 @@ type RolesListScreenProps = {
  * Use case: /platform/roles, /tenant/roles and /customer/roles.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  */
 export async function RolesListScreen({
   binding,
   searchParams,
-  enableDateFilterAndConsolidatedWidget = false,
+  enableDateFilter = false,
 }: RolesListScreenProps) {
   // Step 1: session + `*.roles.view` (else access denied), then the viewer's management privileges.
   const access = await binding.pageActor("rolesView");
@@ -120,24 +118,18 @@ export async function RolesListScreen({
 
   // Step 2: the URL state (toolbar and service read the same query) and the notice.
   const query      = parseRbacListQuery(searchParams);
-  const dateRange  = enableDateFilterAndConsolidatedWidget
+  const dateRange  = enableDateFilter
     ? { from: query.from ?? "", to: query.to ?? "" }
     : undefined;
   const rangeLabel = dateRange ? formatDateRangeSummary(dateRange) : "";
   const notice     = rbacNoticeMessage(searchParams.notice);
 
   // Step 3: the summary, the requested page and, for deleting, the replacement roles.
-  const widgetSummary = enableDateFilterAndConsolidatedWidget
-    ? await getRoleWidgetSummary(actor, dateRange)
-    : null;
-  const legacySummary = enableDateFilterAndConsolidatedWidget
-    ? null
-    : await getRoleSummary(actor);
-  const summary       = widgetSummary ?? legacySummary!;
+  const summary       = await getRoleSummary(actor, dateRange);
   const roleListQuery = parseRoleListQuery(searchParams);
   const page          = await listRoles(
     actor,
-    enableDateFilterAndConsolidatedWidget
+    enableDateFilter
       ? roleListQuery
       : { q: roleListQuery.q, status: roleListQuery.status, page: roleListQuery.page },
   );
@@ -178,74 +170,41 @@ export async function RolesListScreen({
     <ScreenFrame {...frame}>
       <SectionedLayout items={LIST_MENU} variant="top" contentClassName="flex flex-col gap-4 sm:gap-5">
         <section id={LIST_SECTIONS.summary.id} aria-labelledby={`${LIST_SECTIONS.summary.id}-title`} className="flex flex-col gap-3">
-          {enableDateFilterAndConsolidatedWidget && widgetSummary && widgetSummary.ok ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 id={`${LIST_SECTIONS.summary.id}-title`} className="text-sm font-semibold text-fg">
-                    Overview
-                  </h2>
-                  {rangeLabel ? (
-                    <p className="text-xs text-fg-muted">
-                      Filtered by role updated date: {rangeLabel}
-                    </p>
-                  ) : null}
-                </div>
-                <DateRangeFilter
-                  basePath={binding.list}
-                  from={dateRange?.from ?? ""}
-                  to={dateRange?.to ?? ""}
-                  preservedParams={{
-                    q: query.q || undefined,
-                    status: query.status !== "all" ? query.status : undefined,
-                  }}
-                  ariaLabel="Filter roles by updated date range"
-                />
+          {enableDateFilter ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id={`${LIST_SECTIONS.summary.id}-title`} className="text-sm font-semibold text-fg">
+                  Overview
+                </h2>
+                {rangeLabel ? (
+                  <p className="text-xs text-fg-muted">
+                    Filtered by role updated date: {rangeLabel}
+                  </p>
+                ) : null}
               </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <ConsolidatedEntityWidget
-                  title="Roles"
-                  totalLabel="Total roles"
-                  icon="shield-check"
-                  total={widgetSummary.data.total}
-                  statuses={widgetSummary.data.statuses}
-                  subtitle={rangeLabel || undefined}
-                />
-                <dl className="contents">
-                  <StatCard
-                    label="Users assigned"
-                    icon="user"
-                    value={widgetSummary.data.usersAssigned}
-                    note={rangeLabel ? "Holders of roles in period" : "Every user holds exactly one role"}
-                    details={{
-                      title: "Users with a role",
-                      calculation: rangeLabel
-                        ? `Users holding roles updated in (${rangeLabel}): ${widgetSummary.data.usersAssigned}.`
-                        : `Users holding one of these roles (each user holds exactly one): ${widgetSummary.data.usersAssigned}.`,
-                      records: (
-                        <AssignedUserRecords
-                          loadAssignedUsers={actions.loadAssignedUsers}
-                          dateRange={dateRange}
-                        />
-                      ),
-                    }}
-                  />
-                </dl>
-              </div>
-            </>
-          ) : (
-            <>
-              <h2 id={`${LIST_SECTIONS.summary.id}-title`} className="sr-only">
-                Summary
-              </h2>
-              <RolesSummary
-                counts={summary.data}
-                catalogPrivilegeCount={page.data.allPrivilegeCount}
-                loadRoles={actions.loadRoles}
-                loadAssignedUsers={actions.loadAssignedUsers}
+              <DateRangeFilter
+                basePath={binding.list}
+                from={dateRange?.from ?? ""}
+                to={dateRange?.to ?? ""}
+                preservedParams={{
+                  q: query.q || undefined,
+                  status: query.status !== "all" ? query.status : undefined,
+                }}
+                ariaLabel="Filter roles by updated date range"
               />
-            </>
+            </div>
+          ) : (
+            <h2 id={`${LIST_SECTIONS.summary.id}-title`} className="sr-only">
+              Summary
+            </h2>
           )}
+          <RolesSummary
+            counts={summary.data}
+            catalogPrivilegeCount={page.data.allPrivilegeCount}
+            loadRoles={actions.loadRoles}
+            loadAssignedUsers={actions.loadAssignedUsers}
+            dateRange={dateRange}
+          />
         </section>
 
         <section id={LIST_SECTIONS.directory.id} aria-labelledby={`${LIST_SECTIONS.directory.id}-title`}>

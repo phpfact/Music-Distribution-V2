@@ -257,14 +257,16 @@ export function RoleRecords({
   filter,
   catalogPrivilegeCount,
   loadRoles,
+  dateRange,
 }: {
   filter: RbacStatusFilter;
   catalogPrivilegeCount?: number;
-  loadRoles: (filter: RbacStatusFilter, page: number) => Promise<RecordsResult<RoleRowView>>;
+  loadRoles: (filter: RbacStatusFilter, page: number, dateRange?: { from?: string; to?: string }) => Promise<RecordsResult<RoleRowView>>;
+  dateRange?: { from?: string; to?: string };
 }) {
   return (
     <PagedRecords
-      load={(page) => loadRoles(filter, page)}
+      load={(page) => loadRoles(filter, page, dateRange)}
       empty={<EmptyState size="sm" icon="shield-check" title="No roles here" description="There are no roles in this group right now." />}
       render={(rows) => (
         <div className="overflow-x-auto rounded-lg border">
@@ -373,13 +375,15 @@ export function AssignedUserRecords({
 export function SubUserRecords({
   filter,
   loadUsers,
+  dateRange,
 }: {
   filter: RbacStatusFilter;
-  loadUsers: (filter: RbacStatusFilter, page: number) => Promise<RecordsResult<SubUserRowView>>;
+  loadUsers: (filter: RbacStatusFilter, page: number, dateRange?: { from?: string; to?: string }) => Promise<RecordsResult<SubUserRowView>>;
+  dateRange?: { from?: string; to?: string };
 }) {
   return (
     <PagedRecords
-      load={(page) => loadUsers(filter, page)}
+      load={(page) => loadUsers(filter, page, dateRange)}
       empty={<EmptyState size="sm" icon="user" title="No accounts here" description="There are no accounts in this group right now." />}
       render={(rows) => {
         const showEmail       = rows.some((row) => row.email !== null);

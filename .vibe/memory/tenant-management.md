@@ -455,3 +455,13 @@ CLAUDE.md, and explicitly asked for a secondary menu in Tenant Management.
   display-only `ConsolidatedEntityWidget` (`Tenants`) paired with `DateRangeFilter`;
   `listTenants`, `tenantListHref`, `tenantFilterHref`, `TenantResults`, and
   `tenantListDetails` (`TotalBadge`) consistently honor `from` & `to`.
+
+## Separate Individual Summary Widgets (2026-11-30)
+
+- `/platform/tenants` restores its 4 separate independent `StatCard`s (`Total
+  tenants`, `Active`, `Suspended`, `Pending setup` with clickable `FailedNote`)
+  in a responsive 4-column grid, removing `ConsolidatedEntityWidget` and its
+  colored status bar.
+- Preserved `DateRangeFilter` (`loadTenantSummary(dateRange)`) and clickable
+  `CountDetails` popups (`tenantSummaryDetails(..., dateRange)`), passing active
+  `from`/`to` bounds into `listTenantCountRecords` for summary figures as well.

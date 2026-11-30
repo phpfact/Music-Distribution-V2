@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { formatDateRangeSummary } from "@/lib/platform/date-range";
+import { formatDateRangeSummary, type DateRangeInput } from "@/lib/platform/date-range";
 import type { TenantSummary } from "@/lib/tenants/service";
 import type {
   TenantCountCategory,
@@ -71,24 +71,45 @@ function categoryCalculation(category: TenantCountCategory, summary: TenantSumma
 
 /**
  * Description: Build the details of one tenant summary figure for a StatCard.
- * Input: The figure's category and the loaded summary.
+ * Input: The figure's category, the loaded summary, and an optional UTC created-date filter.
  * Output: The dialog title, description, calculation and the server-paged tenant list.
  * Use case: Summary cards of the dashboard and the tenant directory, and the
  *   directory's "N failed" note, so every figure opens the same verification.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-30
  */
 export function tenantSummaryDetails(
   category: TenantCountCategory,
   summary: TenantSummary,
+  dateRange?: DateRangeInput | null,
 ): StatCardDetails {
-  const title = CATEGORY_TITLES[category];
+  const title      = CATEGORY_TITLES[category];
+  const rangeLabel = dateRange ? formatDateRangeSummary(dateRange) : "";
+  const baseCalc   = categoryCalculation(category, summary);
   return {
     title,
-    description: "The exact tenants counted in this figure, newest first.",
-    calculation: categoryCalculation(category, summary),
-    records: <TenantCountRecords source={{ kind: "summary", category }} caption={title} />,
+    description: rangeLabel
+      ? `Tenants created during (${rangeLabel}) counted in this figure, newest first.`
+      : "The exact tenants counted in this figure, newest first.",
+    calculation: rangeLabel ? (
+      <>
+        {baseCalc} Filtered by created date: {rangeLabel}.
+      </>
+    ) : (
+      baseCalc
+    ),
+    records: (
+      <TenantCountRecords
+        source={{
+          kind: "summary",
+          category,
+          ...(dateRange?.from ? { from: dateRange.from } : {}),
+          ...(dateRange?.to ? { to: dateRange.to } : {}),
+        }}
+        caption={title}
+      />
+    ),
   };
 }
 

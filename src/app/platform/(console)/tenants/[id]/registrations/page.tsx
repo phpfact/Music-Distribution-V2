@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RegistrationList } from "@/components/registrations/registration-list";
+import { RegistrationSummaryCards } from "@/components/registrations/registration-summary";
 import { RegistrationToolbar } from "@/components/registrations/registration-toolbar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AccessDenied } from "@/components/shared";
 import { requirePlatformAccess } from "@/lib/authz/platform";
 import { formatDateRangeSummary, hasDateRangeFilter } from "@/lib/platform/date-range";
 import { openTenantForPlatformOwner } from "@/lib/workspace/platform-access";
-import { getRegistrationWidgetSummary, listRegistrations } from "@/lib/workspace/registrations";
-import { parseRegistrationListQuery, REGISTRATION_STATUS_LABELS } from "@/lib/workspace/rules";
-import { ConsolidatedEntityWidget } from "../../../_components/consolidated-entity-widget";
+import { getRegistrationSummary, listRegistrations } from "@/lib/workspace/registrations";
+import { parseRegistrationListQuery } from "@/lib/workspace/rules";
 import { DateRangeFilter } from "../../../_components/date-range-filter";
 import { EmptyState } from "../../../_components/empty-state";
 import { Notice } from "../../../_components/notice";
@@ -18,6 +18,7 @@ import { SectionedLayout, type SecondaryMenuItem } from "../../../_components/se
 import { TENANTS_PATH } from "../../list-query";
 import {
   approvePlatformRegistrationAction,
+  loadPlatformRegistrationRecordsAction,
   reactivatePlatformCustomerAction,
   rejectPlatformRegistrationAction,
   suspendPlatformCustomerAction,
@@ -93,7 +94,7 @@ export default async function TenantRegistrationsPage({ params, searchParams }: 
   const dateRange  = { from: query.from ?? "", to: query.to ?? "" };
   const rangeLabel = formatDateRangeSummary(dateRange);
   const [summary, page] = await Promise.all([
-    getRegistrationWidgetSummary(access.db, dateRange),
+    getRegistrationSummary(access.db, dateRange),
     listRegistrations(access.db, query),
   ]);
   const tenantId   = access.tenant.id;
@@ -131,17 +132,11 @@ export default async function TenantRegistrationsPage({ params, searchParams }: 
               ariaLabel="Filter customer registrations by date range"
             />
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <ConsolidatedEntityWidget
-              title="Customer Registrations"
-              totalLabel="Total Registrations"
-              icon="user"
-              total={summary.total}
-              statuses={summary.statuses}
-              statusLabels={REGISTRATION_STATUS_LABELS}
-              subtitle={rangeLabel || undefined}
-            />
-          </div>
+          <RegistrationSummaryCards
+            summary={summary}
+            loadRecords={loadPlatformRegistrationRecordsAction.bind(null, tenantId)}
+            dateRange={dateRange}
+          />
         </section>
 
         <section id={SECTIONS.list.id} aria-labelledby={`${SECTIONS.list.id}-title`}>

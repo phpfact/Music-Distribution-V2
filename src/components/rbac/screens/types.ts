@@ -36,7 +36,7 @@ export type RoleScreenActions = {
   /** `*.roles.view`: the users holding a role, paged (users popup, dialogs). */
   loadUsers: (roleId: string, page: number) => Promise<RecordsResult<AssignedUserView>>;
   /** `*.roles.view`: the roles behind Total / Active / Disabled, paged. */
-  loadRoles: (filter: RbacStatusFilter, page: number) => Promise<RecordsResult<RoleRowView>>;
+  loadRoles: (filter: RbacStatusFilter, page: number, dateRange?: { from?: string; to?: string }) => Promise<RecordsResult<RoleRowView>>;
   /** `*.roles.view`: the users behind "Users assigned", paged. */
   loadAssignedUsers: (page: number, dateRange?: { from?: string; to?: string }) => Promise<RecordsResult<AssignedUserWithRoleView>>;
   /** `*.roles.create`: the role editor's create action. */
@@ -52,7 +52,7 @@ export type RoleScreenActions = {
 /** The sub-user actions of one panel (each authorizes its own exact privilege). */
 export type SubUserScreenActions = {
   /** Users view privilege: the accounts behind a summary figure. */
-  loadUsers: (filter: RbacStatusFilter, page: number) => Promise<RecordsResult<SubUserRowView>>;
+  loadUsers: (filter: RbacStatusFilter, page: number, dateRange?: { from?: string; to?: string }) => Promise<RecordsResult<SubUserRowView>>;
   /** Users create privilege: the create form's action. */
   create: (state: SubUserFormState, formData: FormData) => Promise<SubUserFormState>;
   /** Users edit privilege: the edit form's action (user id bound on the server). */

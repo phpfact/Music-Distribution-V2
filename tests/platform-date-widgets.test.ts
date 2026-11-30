@@ -1,13 +1,16 @@
 /**
  * Unit & UI component contract tests for Platform Owner shared Date Range
  * Filtering (src/lib/platform/date-range.ts, date-range-filter.tsx) and
- * Consolidated Entity Widgets (consolidated-entity-widget.tsx).
+ * separated individual summary widgets (StatCard, RolesSummary, SubUsersSummary,
+ * RegistrationSummaryCards).
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { rbacListHref, parseRbacListQuery, hasRbacFilters } from "@/components/rbac/list-href";
+import { RolesSummary, SubUsersSummary } from "@/components/rbac/rbac-summary";
 import { registrationListHref } from "@/components/registrations/list-href";
+import { RegistrationSummaryCards } from "@/components/registrations/registration-summary";
 import {
   applyDateRangeSearchParams,
   formatDateRangeSummary,
@@ -16,7 +19,7 @@ import {
   toUtcDateRangeBounds,
   validateDateRange,
 } from "@/lib/platform/date-range";
-import { parseTenantListQuery } from "@/lib/tenants/rules";
+import { parseTenantCountSource, parseTenantListQuery } from "@/lib/tenants/rules";
 import { tenantFilterHref, tenantListHref } from "@/app/platform/(console)/tenants/list-query";
 import { parseRegistrationListQuery } from "@/lib/workspace/rules";
 import {
@@ -29,11 +32,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: routerReplace, push: vi.fn() }),
 }));
 
-import {
-  ConsolidatedEntityWidget,
-  computeStatusSegments,
-  resolveEntityStatusLabel,
-} from "@/app/platform/(console)/_components/consolidated-entity-widget";
+import { StatCard } from "@/app/platform/(console)/_components/stat-card";
 import {
   buildDateRangeHref,
   DateRangeFilter,
@@ -166,118 +165,108 @@ describe("URL query builders and parsers", () => {
   });
 });
 
-describe("ConsolidatedEntityWidget", () => {
-  it("computes accurate non-zero segment proportions without division-by-zero", () => {
-    expect(computeStatusSegments([{ status: "active", count: 0 }, { status: "suspended", count: 0 }], 0)).toStrictEqual([]);
-
-    const segments = computeStatusSegments(
-      [
-        { status: "active", count: 950 },
-        { status: "pending", count: 180 },
-        { status: "suspended", count: 120 },
-        { status: "failed", count: 0 },
-      ],
-      1250,
-    );
-    expect(segments.map((s) => ({ status: s.status, count: s.count, percentText: s.percentText }))).toStrictEqual([
-      { status: "active", count: 950, percentText: "76" },
-      { status: "pending", count: 180, percentText: "14" },
-      { status: "suspended", count: 120, percentText: "9.6" },
-    ]);
-  });
-
-  it("renders title, total, 6+ statuses, proportional progress bar, unknown dynamic statuses, and zero clickable drilldown controls", () => {
+describe("Separated individual summary widgets", () => {
+  it("renders StatCard as an independent card with label, icon, formatted value, zero/null handling, and zero progress bars", () => {
     const html = renderToStaticMarkup(
-      createElement(ConsolidatedEntityWidget, {
-        title: "Tenants",
-        totalLabel: "Total tenants",
-        icon: "building-2",
-        total: 12,
-        statuses: [
-          { status: "active", count: 6 },
-          { status: "pending", count: 2 },
-          { status: "provisioning", count: 1 },
-          { status: "failed", count: 1 },
-          { status: "suspended", count: 1 },
-          { status: "deprovisioning", count: 0 },
-          { status: "under_review", count: 1 },
-        ],
-      }),
+      createElement(
+        "dl",
+        null,
+        createElement(StatCard, {
+          label: "Total Tenants with a Very Descriptive Label",
+          icon: "building-2",
+          value: 1234567,
+          note: "Registered on your platform",
+          details: {
+            title: "All tenants",
+            calculation: "All tenants: 1,234,567.",
+            records: null,
+          },
+        }),
+        createElement(StatCard, {
+          label: "Active Tenants",
+          icon: "activity",
+          value: 0,
+          note: "Accounts marked active",
+        }),
+        createElement(StatCard, {
+          label: "Subscription Plans",
+          icon: "credit-card",
+          value: null,
+          note: "Not configured yet",
+        }),
+      ),
     );
 
-    expect(html).toContain("Tenants");
-    expect(html).toContain("12");
-    expect(html).toContain("Total tenants");
-    expect(html).toContain("Active");
-    expect(html).toContain("Pending");
-    expect(html).toContain("Setting up");
-    expect(html).toContain("Setup failed");
-    expect(html).toContain("Suspended");
-    expect(html).toContain("Removing");
-    // Dynamic status fallback formatting: "under_review" -> "Under review"
-    expect(html).toContain("Under review");
-    expect(resolveEntityStatusLabel("under_review")).toBe("Under review");
-
-    expect(html).toContain('data-testid="status-progress-bar"');
-    expect(html).toContain('data-status-segment="active"');
-    expect(html).toContain('data-status-segment="under_review"');
-    // Zero-count status must stay visible in the breakdown legend but not render a sliver segment in the progress bar.
-    expect(html).toContain('data-status-item="deprovisioning"');
-    expect(html).not.toContain('data-status-segment="deprovisioning"');
-    // Strictly display-only (no clickable buttons/dialogs).
-    expect(html).not.toContain("<button");
+    expect(html).toContain("Total Tenants with a Very Descriptive Label");
+    expect(html).toContain("1,234,567");
+    expect(html).toContain("Active Tenants");
+    expect(html).toContain(">0<");
+    expect(html).toContain("Subscription Plans");
+    expect(html).toContain("No data");
+    expect(html).toContain('data-slot="stat-card-icon"');
+    expect(html).not.toContain('data-testid="consolidated-entity-widget"');
+    expect(html).not.toContain('data-testid="status-progress-bar"');
+    expect(html).not.toContain("via-primary/35");
   });
 
-  it("renders an empty progress bar track cleanly when total is zero or null", () => {
-    const zeroHtml = renderToStaticMarkup(
-      createElement(ConsolidatedEntityWidget, {
-        title: "Roles",
-        totalLabel: "Total roles",
-        total: 0,
-        statuses: [
-          { status: "active", count: 0 },
-          { status: "disabled", count: 0 },
-        ],
-      }),
-    );
-    expect(zeroHtml).toContain('data-testid="status-progress-bar-empty"');
-    expect(zeroHtml).not.toContain('data-testid="status-progress-bar"');
+  it("renders separate independent cards for RolesSummary, SubUsersSummary, and RegistrationSummaryCards with dateRange support", () => {
+    const noop = async () => ({ ok: true as const, page: { rows: [], total: 0, page: 1, pageCount: 1, pageSize: 20 } });
+    const range = { from: "2026-11-01", to: "2026-11-15" };
 
-    const nullHtml = renderToStaticMarkup(
-      createElement(ConsolidatedEntityWidget, {
-        title: "Tenants",
-        totalLabel: "Total Tenants",
-        total: null,
-        statuses: null,
-        unavailableNote: "Couldn't load",
+    const rolesHtml = renderToStaticMarkup(
+      createElement(RolesSummary, {
+        counts: { total: 4, active: 3, disabled: 1, usersAssigned: 12 },
+        loadRoles: noop,
+        loadAssignedUsers: noop,
+        dateRange: range,
       }),
     );
-    expect(nullHtml).toContain("—");
-    expect(nullHtml).toContain("Couldn&#x27;t load");
-    expect(nullHtml).toContain('data-testid="status-progress-bar-empty"');
+    expect(rolesHtml).toContain("Total roles");
+    expect(rolesHtml).toContain("Active");
+    expect(rolesHtml).toContain("Disabled");
+    expect(rolesHtml).toContain("Users assigned");
+    expect(rolesHtml).toContain("Holders of roles in period");
+    expect(rolesHtml).not.toContain('data-testid="consolidated-entity-widget"');
+
+    const usersHtml = renderToStaticMarkup(
+      createElement(SubUsersSummary, {
+        counts: { total: 5, active: 4, suspended: 1 },
+        nounPlural: "Sub-Platform Owners",
+        loadUsers: noop,
+        dateRange: range,
+      }),
+    );
+    expect(usersHtml).toContain("Total Sub-Platform Owners");
+    expect(usersHtml).toContain("Active");
+    expect(usersHtml).toContain("Suspended");
+    expect(usersHtml).toContain("Created 01 Nov 2026 – 15 Nov 2026");
+
+    const regHtml = renderToStaticMarkup(
+      createElement(RegistrationSummaryCards, {
+        summary: { pending: 2, active: 6, suspended: 1, rejected: 1, total: 10 },
+        loadRecords: async () => ({ ok: true as const, page: { rows: [], total: 0, page: 1, pageCount: 1, pageSize: 20 } }),
+        dateRange: range,
+      }),
+    );
+    expect(regHtml).toContain("Pending");
+    expect(regHtml).toContain("Active");
+    expect(regHtml).toContain("Suspended");
+    expect(regHtml).toContain("Rejected");
+    expect(regHtml).toContain("Total");
+    expect(regHtml).toContain("grid-cols-1");
   });
 
-  it("applies shadcn card styling, hover breakdown popover, and overflow guards", () => {
-    const sixStatusHtml = renderToStaticMarkup(
-      createElement(ConsolidatedEntityWidget, {
-        title: "Tenants",
-        totalLabel: "Total tenants",
-        total: 6,
-        statuses: [
-          { status: "active", count: 1 },
-          { status: "pending", count: 1 },
-          { status: "provisioning", count: 1 },
-          { status: "failed", count: 1 },
-          { status: "suspended", count: 1 },
-          { status: "deprovisioning", count: 1 },
-        ],
-      }),
-    );
-    expect(sixStatusHtml).toContain("min-w-0");
-    expect(sixStatusHtml).toContain("@container/card");
-    expect(sixStatusHtml).toContain('role="tooltip"');
-    expect(sixStatusHtml).toContain("group-hover/widget:opacity-100");
-    expect(sixStatusHtml).not.toContain("Hover for breakdown");
+  it("preserves optional date bounds on summary TenantCountSource", () => {
+    expect(parseTenantCountSource({ kind: "summary", category: "active", from: "2026-11-01", to: "2026-11-15" })).toEqual({
+      kind: "summary",
+      category: "active",
+      from: "2026-11-01",
+      to: "2026-11-15",
+    });
+    expect(parseTenantCountSource({ kind: "summary", category: "all", from: "2026-11-20", to: "2026-11-01" })).toEqual({
+      kind: "summary",
+      category: "all",
+    });
   });
 });
 

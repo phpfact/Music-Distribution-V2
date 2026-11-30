@@ -23,7 +23,7 @@ export default async function PlatformRolesPage({ searchParams }: PageProps) {
     <RolesListScreen
       binding={PLATFORM_ROLE_SCREENS}
       searchParams={await searchParams}
-      enableDateFilterAndConsolidatedWidget
+      enableDateFilter
     />
   );
 }
