@@ -131,15 +131,17 @@ export default async function TenantRegistrationsPage({ params, searchParams }: 
               ariaLabel="Filter customer registrations by date range"
             />
           </div>
-          <ConsolidatedEntityWidget
-            title="Customer Registrations"
-            totalLabel="Total Registrations"
-            icon="user"
-            total={summary.total}
-            statuses={summary.statuses}
-            statusLabels={REGISTRATION_STATUS_LABELS}
-            subtitle={rangeLabel || undefined}
-          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <ConsolidatedEntityWidget
+              title="Customer Registrations"
+              totalLabel="Total Registrations"
+              icon="user"
+              total={summary.total}
+              statuses={summary.statuses}
+              statusLabels={REGISTRATION_STATUS_LABELS}
+              subtitle={rangeLabel || undefined}
+            />
+          </div>
         </section>
 
         <section id={SECTIONS.list.id} aria-labelledby={`${SECTIONS.list.id}-title`}>

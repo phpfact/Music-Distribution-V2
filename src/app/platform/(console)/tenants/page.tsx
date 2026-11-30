@@ -142,7 +142,7 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
         <SectionedLayout items={MENU_ITEMS} variant="top" contentClassName="flex flex-col gap-4 sm:gap-5">
           <section id={SECTION_IDS.summary} aria-labelledby="tenant-summary">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h2 id="tenant-summary" className="text-sm font-semibold text-fg">
                   Overview
                 </h2>
@@ -163,16 +163,18 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
                 ariaLabel="Filter tenants by date range"
               />
             </div>
-            <ConsolidatedEntityWidget
-              title="Tenants"
-              totalLabel="Total tenants"
-              icon="building-2"
-              total={summary?.total ?? null}
-              statuses={summary?.statuses ?? null}
-              statusLabels={TENANT_STATUS_LABELS}
-              subtitle={rangeLabel || undefined}
-              unavailableNote={SUMMARY_UNAVAILABLE}
-            />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <ConsolidatedEntityWidget
+                title="Tenants"
+                totalLabel="Total tenants"
+                icon="building-2"
+                total={summary?.total ?? null}
+                statuses={summary?.statuses ?? null}
+                statusLabels={TENANT_STATUS_LABELS}
+                subtitle={rangeLabel || undefined}
+                unavailableNote={SUMMARY_UNAVAILABLE}
+              />
+            </div>
           </section>
 
           <Card

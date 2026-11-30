@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Card } from "@/components/ui/card";
+import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CountDetails } from "./count-details";
-import { Icon, type IconName } from "./icons";
+import { type IconName } from "./icons";
 
 /** What the figure's details dialog shows (see CountDetails). */
 export type StatCardDetails = {
@@ -43,44 +43,47 @@ const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
  * Created: 2026-10-15
  * Last modified: 2026-10-15
  */
-export function StatCard({ label, icon, value, note, details }: StatCardProps) {
+export function StatCard({ label, value, note, details }: StatCardProps) {
   // The number as text, formatted with thousands separators.
   const figure = value === null ? null : NUMBER_FORMAT.format(value);
 
   return (
-    <Card className="relative min-w-0 gap-0 overflow-hidden p-3.5 shadow-xs sm:p-4">
-      <div className="flex items-center justify-between gap-2.5">
-        <dt className="text-xs font-medium text-fg-muted truncate sm:text-sm">{label}</dt>
-        <span data-slot="stat-card-icon" className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-soft text-primary sm:size-8">
-          <Icon name={icon} className="size-4" />
-        </span>
-      </div>
-      <dd className="mt-2 sm:mt-2.5">
-        {figure === null ? (
-          <>
-            {/* No figure: a dash for the eye, "No data" for screen readers. */}
-            <span aria-hidden="true" className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              —
-            </span>
-            <span className="sr-only">No data</span>
-          </>
-        ) : details ? (
-          // A figure with details: pressing it opens the calculation and the records.
-          <CountDetails
-            label={`${label}: ${figure}. Show the records behind this figure.`}
-            title={details.title}
-            description={details.description}
-            calculation={details.calculation}
-            records={details.records}
-            className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl"
-          >
-            {figure}
-          </CountDetails>
-        ) : (
-          <span className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{figure}</span>
-        )}
-        {note ? <div className="mt-1 text-[11px] leading-4 text-fg-subtle truncate sm:text-xs">{note}</div> : null}
-      </dd>
+    <Card className="@container/card relative min-w-0 justify-center gap-0 bg-gradient-to-t from-primary/5 to-card py-3.5 shadow-xs dark:bg-card">
+      <CardHeader className="items-center px-4">
+        <CardTitle className="truncate text-sm font-medium text-fg">
+          <dt>{label}</dt>
+        </CardTitle>
+        {note ? (
+          <CardDescription className="truncate text-xs">
+            {note}
+          </CardDescription>
+        ) : null}
+        <CardAction className="self-center">
+          <dd className="text-2xl font-semibold tracking-tight tabular-nums text-fg @[220px]/card:text-3xl">
+            {figure === null ? (
+              <>
+                {/* No figure: a dash for the eye, "No data" for screen readers. */}
+                <span aria-hidden="true">—</span>
+                <span className="sr-only">No data</span>
+              </>
+            ) : details ? (
+              // A figure with details: pressing it opens the calculation and the records.
+              <CountDetails
+                label={`${label}: ${figure}. Show the records behind this figure.`}
+                title={details.title}
+                description={details.description}
+                calculation={details.calculation}
+                records={details.records}
+                className="text-2xl font-semibold tracking-tight tabular-nums @[220px]/card:text-3xl"
+              >
+                {figure}
+              </CountDetails>
+            ) : (
+              figure
+            )}
+          </dd>
+        </CardAction>
+      </CardHeader>
     </Card>
   );
 }

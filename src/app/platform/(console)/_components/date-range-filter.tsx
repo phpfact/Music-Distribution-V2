@@ -279,7 +279,7 @@ export function DateRangeFilter({
         <PopoverContent
           align="end"
           sideOffset={6}
-          className="w-72 p-3.5"
+          className="w-80 max-w-[calc(100vw-2rem)] p-3.5"
           data-testid="date-range-popover"
         >
           <search>
@@ -289,7 +289,7 @@ export function DateRangeFilter({
                 <span className="text-[11px] text-fg-subtle">UTC dates · inclusive</span>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label htmlFor={startId} className="text-xs font-medium text-fg-muted">
                     Start Date

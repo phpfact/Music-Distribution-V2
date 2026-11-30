@@ -123,14 +123,16 @@ export default async function PlatformOwnersPage({ searchParams }: PageProps) {
               ariaLabel="Filter Platform Owners by date range"
             />
           </div>
-          <ConsolidatedEntityWidget
-            title="Sub-Platform Owners"
-            totalLabel="Total Sub-Platform Owners"
-            icon="user"
-            total={summary.data.total}
-            statuses={summary.data.statuses}
-            subtitle={rangeLabel || undefined}
-          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <ConsolidatedEntityWidget
+              title="Sub-Platform Owners"
+              totalLabel="Total Sub-Platform Owners"
+              icon="user"
+              total={summary.data.total}
+              statuses={summary.data.statuses}
+              subtitle={rangeLabel || undefined}
+            />
+          </div>
         </section>
 
         <section id={LIST_SECTIONS.directory.id} aria-labelledby="platform-owners-directory-heading">

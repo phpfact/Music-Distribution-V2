@@ -76,7 +76,7 @@ export default async function PlatformDashboardPage(props?: DashboardPageProps) 
         {canSeeTenants ? (
           <section id={SECTION_IDS.summary} aria-labelledby="platform-summary">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h2 id="platform-summary" className="text-sm font-semibold text-fg">
                   Platform at a glance
                 </h2>
@@ -93,7 +93,7 @@ export default async function PlatformDashboardPage(props?: DashboardPageProps) 
                 ariaLabel="Filter platform overview by date range"
               />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <ConsolidatedEntityWidget
                 title="Tenants"
                 totalLabel="Total Tenants"
@@ -103,7 +103,6 @@ export default async function PlatformDashboardPage(props?: DashboardPageProps) 
                 statusLabels={TENANT_STATUS_LABELS}
                 subtitle={rangeLabel || undefined}
                 unavailableNote={SUMMARY_UNAVAILABLE}
-                className="sm:col-span-2"
               />
               {/* Not collected yet, so no figure (and nothing to open) is shown. */}
               <dl className="contents">

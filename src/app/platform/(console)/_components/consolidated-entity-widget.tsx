@@ -8,8 +8,8 @@
  *
  * Strictly display-only (no clickable status drilldown modals).
  */
-import { Card } from "@/components/ui/card";
-import { Icon, type IconName } from "./icons";
+import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { type IconName } from "./icons";
 import { cn } from "@/lib/utils";
 
 export type ConsolidatedStatusItem = {
@@ -172,20 +172,12 @@ export function ConsolidatedEntityWidget({
   total,
   statuses,
   statusLabels,
-  icon,
   subtitle,
   unavailableNote = "Couldn't load",
   className,
 }: ConsolidatedEntityWidgetProps) {
-  const statusList  = statuses ?? [];
-  const segments    = total === null ? [] : computeStatusSegments(statusList, total);
-  const statusCount = statusList.length;
-  const gridColumns =
-    statusCount <= 2
-      ? "grid-cols-2"
-      : statusCount === 4
-        ? "grid-cols-2 sm:grid-cols-4"
-        : "grid-cols-2 sm:grid-cols-3";
+  const statusList = statuses ?? [];
+  const segments   = total === null ? [] : computeStatusSegments(statusList, total);
 
   let unknownColorIdx = 0;
   const enrichedStatuses = statusList.map((item) => {
@@ -196,109 +188,128 @@ export function ConsolidatedEntityWidget({
   });
 
   const visualByStatus = new Map(enrichedStatuses.map((item) => [item.status, item.visual]));
+  const totalForPct    = total !== null && total > 0
+    ? total
+    : enrichedStatuses.reduce((sum, item) => sum + Math.max(0, item.count), 0);
 
   return (
-    <Card
+    <div
+      tabIndex={enrichedStatuses.length > 0 ? 0 : undefined}
+      aria-label={`${title}: ${total === null ? unavailableNote : `${total.toLocaleString()} ${totalLabel}`}`}
       className={cn(
-        "border-line bg-surface p-5 shadow-[var(--card-shadow)]",
+        "group/widget relative min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring hover:z-30 focus-within:z-30",
         className,
       )}
       data-testid="consolidated-entity-widget"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2">
-            {icon ? (
-              <span
-                data-slot="stat-card-icon"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-2 text-fg-muted"
-              >
-                <Icon name={icon} className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-            ) : null}
-            <h3 className="text-xs font-medium tracking-wider text-fg-subtle uppercase">
-              {title}
-            </h3>
-          </div>
-
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 pt-0.5">
-            <p className="text-3xl font-semibold tracking-tight tabular-nums text-fg">
+      <Card className="@container/card h-full justify-between gap-2.5 bg-gradient-to-t from-primary/5 to-card py-3.5 shadow-xs transition-colors group-hover/widget:border-line-strong dark:bg-card">
+        <CardHeader className="items-center px-4">
+          <CardTitle className="truncate text-sm font-medium text-fg">
+            {title}
+          </CardTitle>
+          <CardDescription className="truncate text-xs">
+            {totalLabel}
+          </CardDescription>
+          <CardAction className="self-center">
+            <span className="text-2xl font-semibold tracking-tight tabular-nums text-fg @[220px]/card:text-3xl">
               {total === null ? "—" : total.toLocaleString()}
-            </p>
-            <span className="text-xs font-medium text-fg-muted">{totalLabel}</span>
+            </span>
+          </CardAction>
+        </CardHeader>
+
+        <CardFooter className="flex-col items-start gap-1.5 px-4 text-xs">
+          {/* Segmented proportional color bar (no inline status titles until hover) */}
+          {segments.length > 0 ? (
+            <div
+              role="img"
+              aria-label={`${title} status distribution: ${segments
+                .map((seg) => `${resolveEntityStatusLabel(seg.status, statusLabels)} ${seg.count} (${seg.percentText}%)`)
+                .join(", ")}`}
+              data-testid="status-progress-bar"
+              className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-surface-2"
+            >
+              {segments.map((segment, index) => {
+                const label  = segment.label ?? resolveEntityStatusLabel(segment.status, statusLabels);
+                const visual = visualByStatus.get(segment.status) ?? resolveStatusVisual(segment.status, index);
+                return (
+                  <div
+                    key={segment.status}
+                    data-status-segment={segment.status}
+                    data-percent={segment.percentText}
+                    title={`${label}: ${segment.count.toLocaleString()} (${segment.percentText}%)`}
+                    style={{
+                      width: `${segment.percent}%`,
+                      backgroundColor: visual.colorVar,
+                    }}
+                    className="h-full min-w-[4px] transition-[width] duration-200 first:rounded-l-full last:rounded-r-full"
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <div
+              role="img"
+              aria-label={`${title} status distribution: no records`}
+              data-testid="status-progress-bar-empty"
+              className="h-1.5 w-full rounded-full bg-surface-2"
+            />
+          )}
+
+          {total === null || subtitle ? (
+            <div className="flex w-full items-center justify-between gap-2 text-[11px] text-fg-subtle">
+              {total === null ? <span>{unavailableNote}</span> : null}
+              {subtitle ? <span className="truncate">{subtitle}</span> : null}
+            </div>
+          ) : null}
+        </CardFooter>
+      </Card>
+
+      {/* Hover / focus status breakdown popover */}
+      {enrichedStatuses.length > 0 ? (
+        <div
+          role="tooltip"
+          className="pointer-events-none invisible absolute inset-x-0 top-full z-40 pt-1.5 opacity-0 transition-all duration-150 motion-reduce:transition-none group-hover/widget:pointer-events-auto group-hover/widget:visible group-hover/widget:opacity-100 group-focus-within/widget:pointer-events-auto group-focus-within/widget:visible group-focus-within/widget:opacity-100"
+        >
+          <div className="min-w-full rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-lg">
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-border/70 pb-1.5">
+              <span className="text-[11px] font-semibold tracking-wider text-fg-subtle uppercase">
+                {title} breakdown
+              </span>
+              <span className="text-xs font-semibold tabular-nums text-fg">
+                {total === null ? "—" : total.toLocaleString()}
+              </span>
+            </div>
+            <dl className="grid grid-cols-1 gap-1.5">
+              {enrichedStatuses.map((item) => {
+                const pct = totalForPct > 0 ? (Math.max(0, item.count) / totalForPct) * 100 : 0;
+                const pctText = pct === 0 ? "0%" : pct >= 10 ? `${pct.toFixed(0)}%` : `${pct.toFixed(1)}%`;
+                return (
+                  <div
+                    key={item.status}
+                    className="flex min-w-0 items-center justify-between gap-3"
+                    data-status-item={item.status}
+                  >
+                    <dt className="flex min-w-0 items-center gap-2 text-xs text-fg-muted">
+                      <span
+                        aria-hidden="true"
+                        className="inline-block size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: item.visual.colorVar }}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </dt>
+                    <dd className="flex shrink-0 items-baseline gap-1.5 text-xs tabular-nums">
+                      <span className="font-semibold text-fg">
+                        {total === null ? "—" : item.count.toLocaleString()}
+                      </span>
+                      <span className="text-[11px] text-fg-subtle">{pctText}</span>
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
           </div>
         </div>
-
-        {total === null ? (
-          <span className="text-xs text-fg-subtle">{unavailableNote}</span>
-        ) : subtitle ? (
-          <span className="rounded-sm bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg-muted">
-            {subtitle}
-          </span>
-        ) : null}
-      </div>
-
-      {/* Horizontal segmented progress bar: proportional non-zero slices with small consistent gaps */}
-      <div className="mt-4">
-        {segments.length > 0 ? (
-          <div
-            role="img"
-            aria-label={`${title} status distribution: ${segments
-              .map((seg) => `${resolveEntityStatusLabel(seg.status, statusLabels)} ${seg.count} (${seg.percentText}%)`)
-              .join(", ")}`}
-            data-testid="status-progress-bar"
-            className="flex h-2.5 w-full items-stretch gap-1 overflow-hidden rounded-full bg-surface-2 p-0.5"
-          >
-            {segments.map((segment, index) => {
-              const label  = segment.label ?? resolveEntityStatusLabel(segment.status, statusLabels);
-              const visual = visualByStatus.get(segment.status) ?? resolveStatusVisual(segment.status, index);
-              return (
-                <span
-                  key={segment.status}
-                  data-status-segment={segment.status}
-                  data-percent={segment.percentText}
-                  title={`${label}: ${segment.count.toLocaleString()} (${segment.percentText}%)`}
-                  style={{
-                    flexGrow: segment.count,
-                    flexShrink: 1,
-                    flexBasis: 0,
-                    backgroundColor: visual.colorVar,
-                  }}
-                  className="h-full min-w-[3px] rounded-full transition-[flex-grow] duration-200"
-                />
-              );
-            })}
-          </div>
-        ) : (
-          <div
-            role="img"
-            aria-label={`${title} status distribution: no records`}
-            data-testid="status-progress-bar-empty"
-            className="h-2.5 w-full rounded-full bg-surface-2"
-          />
-        )}
-      </div>
-
-      {/* Status-wise breakdown */}
-      {enrichedStatuses.length > 0 ? (
-        <dl className={cn("mt-4 grid gap-x-4 gap-y-3 border-t border-line pt-3.5", gridColumns)}>
-          {enrichedStatuses.map((item) => (
-            <div key={item.status} className="min-w-0 space-y-0.5" data-status-item={item.status}>
-              <dt className="flex items-center gap-1.5 text-xs text-fg-muted">
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: item.visual.colorVar }}
-                />
-                <span className="truncate">{item.label}</span>
-              </dt>
-              <dd className="text-base font-semibold tabular-nums text-fg">
-                {total === null ? "—" : item.count.toLocaleString()}
-              </dd>
-            </div>
-          ))}
-        </dl>
       ) : null}
-    </Card>
+    </div>
   );
 }

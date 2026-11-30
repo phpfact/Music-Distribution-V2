@@ -202,7 +202,7 @@ export async function RolesListScreen({
                   ariaLabel="Filter roles by updated date range"
                 />
               </div>
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <ConsolidatedEntityWidget
                   title="Roles"
                   totalLabel="Total roles"
@@ -210,9 +210,8 @@ export async function RolesListScreen({
                   total={widgetSummary.data.total}
                   statuses={widgetSummary.data.statuses}
                   subtitle={rangeLabel || undefined}
-                  className="lg:col-span-2"
                 />
-                <dl className="grid">
+                <dl className="contents">
                   <StatCard
                     label="Users assigned"
                     icon="user"

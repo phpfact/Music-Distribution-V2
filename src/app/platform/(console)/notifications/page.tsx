@@ -65,18 +65,20 @@ export default async function PlatformNotificationsPage({
         }
       />
 
-      <ConsolidatedEntityWidget
-        title="Notifications"
-        totalLabel="Total Notifications"
-        total={page.summaryCounts.total}
-        icon="bell"
-        statuses={[
-          { status: "completed", count: page.summaryCounts.completed, label: "Completed" },
-          { status: "partially_failed", count: page.summaryCounts.partiallyFailed, label: "Partially Failed" },
-          { status: "failed", count: page.summaryCounts.failed, label: "Failed" },
-          { status: "queued", count: page.summaryCounts.queuedOrProcessing, label: "Queued / Processing" },
-        ]}
-      />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <ConsolidatedEntityWidget
+          title="Notifications"
+          totalLabel="Total Notifications"
+          total={page.summaryCounts.total}
+          icon="bell"
+          statuses={[
+            { status: "completed", count: page.summaryCounts.completed, label: "Completed" },
+            { status: "partially_failed", count: page.summaryCounts.partiallyFailed, label: "Partially Failed" },
+            { status: "failed", count: page.summaryCounts.failed, label: "Failed" },
+            { status: "queued", count: page.summaryCounts.queuedOrProcessing, label: "Queued / Processing" },
+          ]}
+        />
+      </div>
 
       <NotificationHistoryDirectory
         initialPage={page}

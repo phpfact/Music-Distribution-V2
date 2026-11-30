@@ -256,6 +256,29 @@ describe("ConsolidatedEntityWidget", () => {
     expect(nullHtml).toContain("Couldn&#x27;t load");
     expect(nullHtml).toContain('data-testid="status-progress-bar-empty"');
   });
+
+  it("applies shadcn card styling, hover breakdown popover, and overflow guards", () => {
+    const sixStatusHtml = renderToStaticMarkup(
+      createElement(ConsolidatedEntityWidget, {
+        title: "Tenants",
+        totalLabel: "Total tenants",
+        total: 6,
+        statuses: [
+          { status: "active", count: 1 },
+          { status: "pending", count: 1 },
+          { status: "provisioning", count: 1 },
+          { status: "failed", count: 1 },
+          { status: "suspended", count: 1 },
+          { status: "deprovisioning", count: 1 },
+        ],
+      }),
+    );
+    expect(sixStatusHtml).toContain("min-w-0");
+    expect(sixStatusHtml).toContain("@container/card");
+    expect(sixStatusHtml).toContain('role="tooltip"');
+    expect(sixStatusHtml).toContain("group-hover/widget:opacity-100");
+    expect(sixStatusHtml).not.toContain("Hover for breakdown");
+  });
 });
 
 describe("DateRangeFilter UI contract", () => {
