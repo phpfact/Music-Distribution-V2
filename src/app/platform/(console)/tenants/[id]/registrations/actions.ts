@@ -78,6 +78,7 @@ export async function loadPlatformRegistrationRecordsAction(
   tenantId: unknown,
   filter: unknown,
   page: unknown,
+  dateRange?: { from?: string; to?: string },
 ): Promise<RegistrationRecordsResult> {
   const authorization = await authorize("platform.tenant_registrations.view");
   if (!authorization.ok) return { ok: false, error: authorization.error };
@@ -87,7 +88,16 @@ export async function loadPlatformRegistrationRecordsAction(
   if (!access.ok) return { ok: false, error: TENANT_UNAVAILABLE };
 
   try {
-    return { ok: true, page: await listRegistrations(access.db, { q: "", status, page: parseRegistrationPage(page) }) };
+    return {
+      ok: true,
+      page: await listRegistrations(access.db, {
+        q: "",
+        status,
+        ...(typeof dateRange?.from === "string" && dateRange.from ? { from: dateRange.from } : {}),
+        ...(typeof dateRange?.to === "string" && dateRange.to ? { to: dateRange.to } : {}),
+        page: parseRegistrationPage(page),
+      }),
+    };
   } catch (error) {
     console.error(`[registrations] platform could not load records: ${describeError(error)}`);
     return { ok: false, error: "The registrations could not be loaded right now. Try again." };

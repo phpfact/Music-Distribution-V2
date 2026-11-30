@@ -612,7 +612,7 @@ export const TENANT_COUNT_CATEGORIES: readonly TenantCountCategory[] = [
  * directory's current result total (its search and status filter).
  */
 export type TenantCountSource =
-  | { kind: "summary"; category: TenantCountCategory }
+  | { kind: "summary"; category: TenantCountCategory; from?: string; to?: string }
   | { kind: "list"; q: string; status: TenantListStatusFilter; from?: string; to?: string };
 
 /**
@@ -622,34 +622,37 @@ export type TenantCountSource =
  * Use case: loadTenantCountRecordsAction, before the database is queried.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-30
  */
 export function parseTenantCountSource(value: unknown): TenantCountSource | null {
   // Step 1: a plain object only.
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
+  const range  = validateDateRange({
+    from: typeof record.from === "string" ? record.from : "",
+    to: typeof record.to === "string" ? record.to : "",
+  });
+  const dateParams = {
+    ...(range.ok && range.value.from ? { from: range.value.from } : {}),
+    ...(range.ok && range.value.to ? { to: range.value.to } : {}),
+  };
 
-  // Step 2: a summary figure names one of the fixed categories.
+  // Step 2: a summary figure names one of the fixed categories and optional date bounds.
   if (record.kind === "summary") {
     const category = TENANT_COUNT_CATEGORIES.find((item) => item === record.category);
-    return category ? { kind: "summary", category } : null;
+    return category ? { kind: "summary", category, ...dateParams } : null;
   }
 
   // Step 3: the directory total carries the same search, status and date bounds as the URL.
   if (record.kind === "list") {
     const status = TENANT_LIST_STATUS_FILTERS.find((item) => item === record.status);
     if (!status || typeof record.q !== "string") return null;
-    const q     = record.q.trim().slice(0, TENANT_SEARCH_MAX_LENGTH).trim();
-    const range = validateDateRange({
-      from: typeof record.from === "string" ? record.from : "",
-      to: typeof record.to === "string" ? record.to : "",
-    });
+    const q = record.q.trim().slice(0, TENANT_SEARCH_MAX_LENGTH).trim();
     return {
       kind: "list",
       q,
       status,
-      ...(range.ok && range.value.from ? { from: range.value.from } : {}),
-      ...(range.ok && range.value.to ? { to: range.value.to } : {}),
+      ...dateParams,
     };
   }
   return null;

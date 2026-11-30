@@ -1068,3 +1068,12 @@ tenants; Server Actions invoked like Next.js does).
     widget (`Total roles`, `Active`, `Disabled`, dynamic statuses) alongside the
     separate `Users assigned` `StatCard`, without altering Tenant or Customer
     RBAC pages.
+- 2026-11-30 (Separate Individual Widgets):
+  - Removed `ConsolidatedEntityWidget` from `RolesListScreen`; `/platform/roles`
+    opts into `enableDateFilter` and renders separate `RolesSummary` `StatCard`s
+    (`Total roles`, `Active`, `Disabled`, `Users assigned`) with clickable
+    `CountDetails` popups, preserving `DateRangeFilter` (`getRoleSummary(actor,
+    dateRange)` and `dateRange`-scoped role/assigned-user popups).
+  - Extended `listSubUserCountRecords` and `listRoleCountRecords` to accept
+    optional `dateRange` so filtered summary cards open matching filtered
+    records in `CountDetails`.

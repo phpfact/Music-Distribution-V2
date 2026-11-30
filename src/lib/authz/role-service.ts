@@ -387,7 +387,13 @@ export async function listRoleCountRecords(
       };
     }
     const status = known === "total" ? "all" : known;
-    const roles  = await rolePage(actor, { q: "", status, page: requestedPage });
+    const roles  = await rolePage(actor, {
+      q: "",
+      status,
+      ...(dateRange?.from ? { from: dateRange.from } : {}),
+      ...(dateRange?.to ? { to: dateRange.to } : {}),
+      page: requestedPage,
+    });
     return { ok: true, data: { kind: "roles", category: known, calculation: roleCalculation(known, roles.total), page: roles } };
   } catch (error) {
     logFailure(actor, "listing role count records", error);

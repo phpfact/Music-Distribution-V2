@@ -30,29 +30,38 @@ type RegistrationRecordsProps = {
   /** The table's accessible caption, e.g. "Pending registrations". */
   caption: string;
   /** The area's own Server Action (it checks who may see the records). */
-  loadRecords: (filter: RegistrationFilter, page: number) => Promise<RegistrationRecordsResult>;
+  loadRecords: (
+    filter: RegistrationFilter,
+    page: number,
+    dateRange?: { from?: string; to?: string },
+  ) => Promise<RegistrationRecordsResult>;
+  /** Optional UTC submitted-date range active on the page. */
+  dateRange?: { from?: string; to?: string };
 };
 
 /**
  * Description: List the exact registrations behind a figure, page by page from the server.
- * Input: The filter, a caption and the area's load action.
+ * Input: The filter, a caption, the area's load action, and an optional dateRange.
  * Output: A loading skeleton, then a table (name, type, masked email, status,
  *   submitted date) with Previous/Next paging, an empty state, or an error with Retry.
  * Use case: The records part of every registrations count-details popup
  *   (tenant dashboard, tenant and Platform Owner registrations pages).
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-30
  */
-export function RegistrationRecords({ filter, caption, loadRecords }: RegistrationRecordsProps) {
+export function RegistrationRecords({ filter, caption, loadRecords, dateRange }: RegistrationRecordsProps) {
   const [page, setPage]       = useState(1);
   const [state, setState]     = useState<LoadState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const fromDate              = dateRange?.from ?? "";
+  const toDate                = dateRange?.to ?? "";
 
   // Load the requested page; an answer for an older request is ignored.
   useEffect(() => {
     let obsolete = false;
-    loadRecords(filter, page)
+    const range  = fromDate || toDate ? { from: fromDate, to: toDate } : undefined;
+    loadRecords(filter, page, range)
       .then((result) => {
         if (obsolete) return;
         setState(result.ok ? { status: "loaded", result } : { status: "error", message: result.error });
@@ -63,7 +72,7 @@ export function RegistrationRecords({ filter, caption, loadRecords }: Registrati
     return () => {
       obsolete = true;
     };
-  }, [filter, page, attempt, loadRecords]);
+  }, [filter, page, attempt, loadRecords, fromDate, toDate]);
 
   /**
    * Description: Show another page (with the loading state while it loads).

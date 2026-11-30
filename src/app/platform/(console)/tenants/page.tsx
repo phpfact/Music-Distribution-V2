@@ -31,7 +31,6 @@ import {
   type TenantListRow,
 } from "@/lib/tenants/service";
 import { Avatar } from "../_components/avatar";
-import { ConsolidatedEntityWidget } from "../_components/consolidated-entity-widget";
 import { CountDetails } from "../_components/count-details";
 import { DateRangeFilter } from "../_components/date-range-filter";
 import { EmptyState } from "../_components/empty-state";
@@ -40,6 +39,7 @@ import { Notice } from "../_components/notice";
 import { PageHeader } from "../_components/page-header";
 import { SectionedLayout, type SecondaryMenuItem } from "../_components/secondary-menu";
 import { SensitiveValue } from "../_components/sensitive-value";
+import { StatCard } from "../_components/stat-card";
 import { StatusBadge } from "../_components/status-badge";
 import { FOCUS_RING } from "../_components/styles";
 import { getNavItem } from "../navigation";
@@ -48,7 +48,7 @@ import {
   DomainStatusBadge,
   ExistingDatabaseTag,
 } from "./_components/badges";
-import { tenantListDetails } from "./_components/count-details-content";
+import { tenantListDetails, tenantSummaryDetails } from "./_components/count-details-content";
 import {
   TenantListResults,
   TenantListTransition,
@@ -60,14 +60,13 @@ import {
 } from "./_components/tenant-flash";
 import { TenantToolbar } from "./_components/tenant-toolbar";
 import { formatDate } from "./format";
-import { TENANT_STATUS_LABELS } from "./labels";
 import {
   pageRowRange,
   tenantListHref,
   tenantNoticeMessage,
   TENANTS_PATH,
 } from "./list-query";
-import { loadTenantWidgetSummary, SUMMARY_UNAVAILABLE } from "./summary";
+import { loadTenantSummary, SUMMARY_UNAVAILABLE } from "./summary";
 
 export const metadata: Metadata = { title: getNavItem("tenants").label };
 
@@ -113,7 +112,7 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
   const rangeLabel = formatDateRangeSummary(dateRange);
   const notice    = tenantNoticeMessage(params.notice);
   const [summary, list] = await Promise.all([
-    loadTenantWidgetSummary(dateRange),
+    loadTenantSummary(dateRange),
     listTenants(query),
   ]);
 
@@ -163,18 +162,47 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
                 ariaLabel="Filter tenants by date range"
               />
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <ConsolidatedEntityWidget
-                title="Tenants"
-                totalLabel="Total tenants"
+            {/* Real figures only: when they can't be read, each card says so.
+                Every figure opens the exact tenants it counts. */}
+            <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                label="Total tenants"
                 icon="building-2"
-                total={summary?.total ?? null}
-                statuses={summary?.statuses ?? null}
-                statusLabels={TENANT_STATUS_LABELS}
-                subtitle={rangeLabel || undefined}
-                unavailableNote={SUMMARY_UNAVAILABLE}
+                value={summary?.total ?? null}
+                note={summary ? (rangeLabel ? `Created ${rangeLabel}` : "Registered on your platform") : SUMMARY_UNAVAILABLE}
+                details={summary ? tenantSummaryDetails("all", summary, dateRange) : undefined}
               />
-            </div>
+              <StatCard
+                label="Active"
+                icon="activity"
+                value={summary?.active ?? null}
+                note={summary ? "Accounts marked active" : SUMMARY_UNAVAILABLE}
+                details={summary ? tenantSummaryDetails("active", summary, dateRange) : undefined}
+              />
+              <StatCard
+                label="Suspended"
+                icon="ban"
+                value={summary?.suspended ?? null}
+                note={summary ? "Access currently suspended" : SUMMARY_UNAVAILABLE}
+                details={summary ? tenantSummaryDetails("suspended", summary, dateRange) : undefined}
+              />
+              <StatCard
+                label="Pending setup"
+                icon="clock"
+                value={summary?.pendingSetup ?? null}
+                note={
+                  !summary ? (
+                    SUMMARY_UNAVAILABLE
+                  ) : summary.failed > 0 ? (
+                    // The failed figure is a count too: it opens the failed tenants.
+                    <FailedNote failed={summary.failed} details={tenantSummaryDetails("failed", summary, dateRange)} />
+                  ) : (
+                    "Awaiting provisioning"
+                  )
+                }
+                details={summary ? tenantSummaryDetails("setup", summary, dateRange) : undefined}
+              />
+            </dl>
           </section>
 
           <Card
@@ -213,6 +241,36 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
         </SectionedLayout>
       </div>
     </TenantFlashProvider>
+  );
+}
+
+/**
+ * Description: Show the "N failed" note of the Pending setup card as a count button.
+ * Input: The number of failed setups and that figure's details.
+ * Output: A destructive-coloured button that opens the failed tenants.
+ * Use case: The Pending setup summary card when at least one setup failed.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-10-15
+ * Last modified: 2026-10-15
+ */
+function FailedNote({
+  failed,
+  details,
+}: {
+  failed: number;
+  details: ReturnType<typeof tenantSummaryDetails>;
+}) {
+  return (
+    <CountDetails
+      label={`${failed} failed setups. Show the tenants.`}
+      title={details.title}
+      description={details.description}
+      calculation={details.calculation}
+      records={details.records}
+      className="text-xs font-normal text-destructive"
+    >
+      {failed} failed
+    </CountDetails>
   );
 }
 

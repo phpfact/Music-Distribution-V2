@@ -74,19 +74,25 @@ const KNOWN_TENANT_STATUSES: readonly TenantStatus[] = [
 ];
 
 /**
- * Description: Count the tenants per status for the summary widgets.
- * Input: None.
+ * Description: Count the tenants per status for the summary widgets, optionally bounded by UTC created date.
+ * Input: Optional DateRangeInput (`from`, `to`).
  * Output: Total, active, suspended, pending setup (pending + provisioning +
  *   failed) and failed, from one GROUP BY on tenants.status.
  * Use case: The dashboard's and the tenant directory's summary cards; each
  *   figure's records come from listTenantCountRecords with the same grouping.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-11-30
  */
-export async function getTenantSummary(): Promise<TenantSummary> {
-  // Step 1: one row per status with its count.
-  const groups = await getControlDb().tenant.groupBy({ by: ["status"], _count: { _all: true } });
+export async function getTenantSummary(range?: DateRangeInput | null): Promise<TenantSummary> {
+  // Step 1: one row per status with its count (bounded when a date range is active).
+  const bounds = toUtcDateRangeBounds(range);
+  const where: Prisma.TenantWhereInput = bounds ? { createdAt: bounds } : {};
+  const groups = await getControlDb().tenant.groupBy({
+    where,
+    by: ["status"],
+    _count: { _all: true },
+  });
 
   /**
    * Description: Step 2: read the count of one status from the GROUP BY result.
@@ -364,9 +370,16 @@ export async function listTenantCountRecords(
       ...(source.to ? { to: source.to } : {}),
     });
   }
-  // A summary figure: its fixed status group, no search.
-  const bounded = boundedQuery({ q: "", status: "all", page });
-  return queryTenantPage(COUNT_CATEGORY_CONDITIONS[source.category], "", bounded.page);
+  // A summary figure: its fixed status group, no search, optional UTC created-date bounds.
+  const bounded = boundedQuery({
+    q: "",
+    status: "all",
+    page,
+    ...(source.from ? { from: source.from } : {}),
+    ...(source.to ? { to: source.to } : {}),
+  });
+  const bounds = toUtcDateRangeBounds({ from: bounded.from, to: bounded.to });
+  return queryTenantPage(COUNT_CATEGORY_CONDITIONS[source.category], "", bounded.page, bounds);
 }
 
 /**

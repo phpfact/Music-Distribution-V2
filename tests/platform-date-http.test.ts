@@ -7,9 +7,10 @@
  *   - /platform/roles
  *   - /platform/tenants/<id>/registrations (when an active dev tenant exists)
  *
- * Verifies DateRangeFilter trigger & active label rendering, ConsolidatedEntityWidget
- * layout & status breakdowns, preservation of unrelated cards (`Subscription Plans`,
- * `Open Support Requests`, `Users assigned`), and cleanup of throwaway owner/session.
+ * Verifies DateRangeFilter trigger & active label rendering, separated individual
+ * StatCards / summary widgets (zero consolidated widgets or colored status bars),
+ * preservation of unrelated cards (`Subscription Plans`, `Open Support Requests`,
+ * `Users assigned`), and cleanup of throwaway owner/session.
  */
 import { randomBytes } from "node:crypto";
 import type { Client } from "pg";
@@ -76,45 +77,52 @@ afterAll(async () => {
   }
 });
 
-describe("Platform Owner SSR routes render DateRangeFilter & ConsolidatedEntityWidget cleanly", () => {
-  it("renders /platform/dashboard with consolidated Tenants widget, DateRangeFilter, and preserved unrelated metrics", async () => {
+describe("Platform Owner SSR routes render DateRangeFilter & separate individual metric cards cleanly", () => {
+  it("renders /platform/dashboard with separate tenant StatCards, DateRangeFilter, and preserved unrelated metrics", async () => {
     const res = await getHtml("/platform/dashboard?from=2025-11-01&to=2025-11-15");
     expect(res.status).toBe(200);
     expect(res.body).toContain('data-testid="date-range-trigger"');
     expect(res.body).toContain("01 Nov 2025 – 15 Nov 2025");
-    expect(res.body).toContain('data-testid="consolidated-entity-widget"');
+    expect(res.body).not.toContain('data-testid="consolidated-entity-widget"');
+    expect(res.body).not.toContain('data-testid="status-progress-bar"');
     expect(res.body).toContain("Total Tenants");
-    expect(res.body).toContain("Setting up");
-    expect(res.body).toContain("Setup failed");
+    expect(res.body).toContain("Active Tenants");
     expect(res.body).toContain("Subscription Plans");
     expect(res.body).toContain("Open Support Requests");
   });
 
-  it("renders /platform/tenants with DateRangeFilter and 6-status consolidated widget", async () => {
+  it("renders /platform/tenants with DateRangeFilter and 4 separate tenant StatCards", async () => {
     const res = await getHtml("/platform/tenants?from=2025-11-01&to=2025-11-15");
     expect(res.status).toBe(200);
     expect(res.body).toContain('data-testid="date-range-trigger"');
     expect(res.body).toContain("01 Nov 2025 – 15 Nov 2025");
-    expect(res.body).toContain('data-testid="consolidated-entity-widget"');
+    expect(res.body).not.toContain('data-testid="consolidated-entity-widget"');
     expect(res.body).toContain("Total tenants");
-    expect(res.body).toContain("Removing");
+    expect(res.body).toContain("Active");
+    expect(res.body).toContain("Suspended");
+    expect(res.body).toContain("Pending setup");
   });
 
-  it("renders /platform/users with DateRangeFilter and Sub-Platform Owners consolidated widget", async () => {
+  it("renders /platform/users with DateRangeFilter and separate Sub-Platform Owners cards", async () => {
     const res = await getHtml("/platform/users?from=2025-11-01&to=2025-11-15");
     expect(res.status).toBe(200);
     expect(res.body).toContain('data-testid="date-range-trigger"');
     expect(res.body).toContain("01 Nov 2025 – 15 Nov 2025");
+    expect(res.body).not.toContain('data-testid="consolidated-entity-widget"');
     expect(res.body).toContain("Total Sub-Platform Owners");
+    expect(res.body).toContain("Active");
     expect(res.body).toContain("Suspended");
   });
 
-  it("renders /platform/roles with DateRangeFilter, consolidated Roles widget, and separate Users assigned card", async () => {
+  it("renders /platform/roles with DateRangeFilter and 4 separate RolesSummary cards", async () => {
     const res = await getHtml("/platform/roles?from=2025-11-01&to=2025-11-15");
     expect(res.status).toBe(200);
     expect(res.body).toContain('data-testid="date-range-trigger"');
     expect(res.body).toContain("01 Nov 2025 – 15 Nov 2025");
+    expect(res.body).not.toContain('data-testid="consolidated-entity-widget"');
     expect(res.body).toContain("Total roles");
+    expect(res.body).toContain("Active");
+    expect(res.body).toContain("Disabled");
     expect(res.body).toContain("Users assigned");
     expect(res.body).toContain("Holders of roles in period");
 
@@ -124,14 +132,28 @@ describe("Platform Owner SSR routes render DateRangeFilter & ConsolidatedEntityW
     expect(unfiltered.body).toContain("Master Platform");
   });
 
-  it("renders /platform/tenants/<id>/registrations with DateRangeFilter and Customer Registrations consolidated widget", async () => {
+  it("renders /platform/tenants/<id>/registrations with DateRangeFilter and 5 separate RegistrationSummaryCards", async () => {
     if (!activeTenantId) return;
     const res = await getHtml(`/platform/tenants/${activeTenantId}/registrations?from=2025-11-01&to=2025-11-15`);
     expect(res.status).toBe(200);
     expect(res.body).toContain('data-testid="date-range-trigger"');
     expect(res.body).toContain("01 Nov 2025 – 15 Nov 2025");
-    expect(res.body).toContain('data-testid="consolidated-entity-widget"');
-    expect(res.body).toContain("Total Registrations");
-    expect(res.body).toContain("Customer Registrations");
+    expect(res.body).not.toContain('data-testid="consolidated-entity-widget"');
+    expect(res.body).toContain("Pending");
+    expect(res.body).toContain("Active");
+    expect(res.body).toContain("Suspended");
+    expect(res.body).toContain("Rejected");
+    expect(res.body).toContain("Total");
+  });
+
+  it("renders /platform/notifications with 5 separate notification StatCards", async () => {
+    const res = await getHtml("/platform/notifications");
+    expect(res.status).toBe(200);
+    expect(res.body).not.toContain('data-testid="consolidated-entity-widget"');
+    expect(res.body).toContain("Total Notifications");
+    expect(res.body).toContain("Completed");
+    expect(res.body).toContain("Partially Failed");
+    expect(res.body).toContain("Failed");
+    expect(res.body).toContain("Queued / Processing");
   });
 });

@@ -183,3 +183,11 @@
 - Extended `RegistrationListQuery`, `parseRegistrationListQuery`, `listRegistrations`,
   `registrationListHref`, `RegistrationToolbar`, and `RegistrationList` empty
   state to preserve and reset `from`/`to` UTC bounds cleanly.
+
+## Separate Individual Summary Widgets (2026-11-30)
+
+- Removed `ConsolidatedEntityWidget` on `/platform/tenants/[id]/registrations`
+  and restored the 5 separate `RegistrationSummaryCards` (`Pending`, `Active`,
+  `Suspended`, `Rejected`, `Total`) with clickable `CountDetails` popups, while
+  preserving `DateRangeFilter` (`getRegistrationSummary(access.db, dateRange)`
+  and `dateRange`-scoped `loadPlatformRegistrationRecordsAction`).

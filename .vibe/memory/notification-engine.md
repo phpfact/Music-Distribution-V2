@@ -95,3 +95,4 @@
 ## Change History
 - **2026-11-29:** Initial architecture, database schema, RBAC permissions, and module specification documented prior to implementation (`Author: Mr. Sachin Sharma`).
 - **2026-11-29:** Completed end-to-end backend drivers, queue worker (`src/instrumentation.ts`), REST APIs, self-hosted service worker (`/firebase-messaging-sw.js`), Bell Icon & Inbox UI across all 3 panels, Tenant Staff Announcement Bar, Platform Settings/Create/History/Details/Retry UI, and comprehensive automated test suites (`tests/notification-*.test.ts`) (`Author: Mr. Sachin Sharma`).
+- **2026-11-30:** Replaced `ConsolidatedEntityWidget` on `/platform/notifications` with 5 separate `StatCard`s (`Total Notifications`, `Completed`, `Partially Failed`, `Failed`, `Queued / Processing`) in a responsive grid without colored progress/separator bars (`Author: Mr. Sachin Sharma`).

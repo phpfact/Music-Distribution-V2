@@ -2,6 +2,7 @@
 
 import { CountDetails } from "@/components/shared";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatDateRangeSummary } from "@/lib/platform/date-range";
 import type { RegistrationFilter, RegistrationRecordsResult, RegistrationSummary } from "@/lib/workspace/rules";
 import { RegistrationRecords } from "./registration-records";
 
@@ -49,21 +50,27 @@ const FIGURES: readonly Figure[] = [
 type RegistrationSummaryCardsProps = {
   summary: RegistrationSummary;
   /** The area's own Server Action that loads the records behind a figure. */
-  loadRecords: (filter: RegistrationFilter, page: number) => Promise<RegistrationRecordsResult>;
+  loadRecords: (
+    filter: RegistrationFilter,
+    page: number,
+    dateRange?: { from?: string; to?: string },
+  ) => Promise<RegistrationRecordsResult>;
+  /** Optional UTC submitted-date range active on the page. */
+  dateRange?: { from?: string; to?: string };
 };
 
 /**
  * Description: Show the registration counts; each figure opens its exact records.
- * Input: The counts and the area's load action.
+ * Input: The counts, the area's load action, and an optional dateRange.
  * Output: Five cards (Pending, Active, Suspended, Rejected, Total). Each figure
  *   is a button that opens a popup with the calculation and the registrations
  *   it contains (CLAUDE.md "Count transparency").
  * Use case: Tenant and Platform Owner registrations pages.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-11-30
  */
-export function RegistrationSummaryCards({ summary, loadRecords }: RegistrationSummaryCardsProps) {
+export function RegistrationSummaryCards({ summary, loadRecords, dateRange }: RegistrationSummaryCardsProps) {
   const values: Record<RegistrationFilter, number> = {
     pending: summary.pending,
     active: summary.active,
@@ -71,32 +78,38 @@ export function RegistrationSummaryCards({ summary, loadRecords }: RegistrationS
     rejected: summary.rejected,
     all: summary.total,
   };
+  const rangeLabel = dateRange ? formatDateRangeSummary(dateRange) : "";
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-3.5 md:grid-cols-3 xl:grid-cols-5">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
       {FIGURES.map((figure) => (
-        <Card key={figure.filter} className="gap-1.5 p-3.5 shadow-xs sm:p-4">
-          <CardHeader className="p-0">
-            <CardDescription className="text-xs">{figure.label}</CardDescription>
-            <CardTitle className="text-2xl font-semibold tabular-nums sm:text-3xl">
+        <Card key={figure.filter} className="h-full min-w-0 gap-1.5 p-4 shadow-xs">
+          <CardHeader className="min-w-0 p-0">
+            <CardDescription className="truncate text-xs">{figure.label}</CardDescription>
+            <CardTitle className="min-w-0 break-words text-2xl font-semibold tabular-nums sm:text-3xl">
               <CountDetails
                 label={`${figure.label} registrations: ${values[figure.filter]}. Show the registrations behind this figure.`}
                 title={`${figure.label} registrations`}
-                description={figure.hint}
-                calculation={`${figure.calculation} Currently ${values[figure.filter]}.`}
+                description={rangeLabel ? `${figure.hint} (${rangeLabel})` : figure.hint}
+                calculation={
+                  rangeLabel
+                    ? `${figure.calculation} Filtered by submitted date (${rangeLabel}): ${values[figure.filter]}.`
+                    : `${figure.calculation} Currently ${values[figure.filter]}.`
+                }
                 records={
                   <RegistrationRecords
                     filter={figure.filter}
                     caption={`${figure.label} registrations`}
                     loadRecords={loadRecords}
+                    dateRange={dateRange}
                   />
                 }
                 className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl"
               >
-                {values[figure.filter]}
+                {values[figure.filter].toLocaleString()}
               </CountDetails>
             </CardTitle>
-            <p className="mt-1 text-[11px] leading-4 text-muted-foreground truncate sm:text-xs">{figure.hint}</p>
+            <p className="mt-1 min-w-0 truncate text-xs leading-4 text-muted-foreground">{figure.hint}</p>
           </CardHeader>
         </Card>
       ))}

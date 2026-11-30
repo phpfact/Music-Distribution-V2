@@ -6,15 +6,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { NoActiveRoleNotice } from "@/components/shared";
 import { requirePlatformAccess } from "@/lib/authz/platform";
 import { formatDateRangeSummary, parseDateRangeParams } from "@/lib/platform/date-range";
-import { ConsolidatedEntityWidget } from "../_components/consolidated-entity-widget";
 import { DateRangeFilter } from "../_components/date-range-filter";
 import { EmptyState } from "../_components/empty-state";
 import { Icon } from "../_components/icons";
 import { SectionedLayout, type SecondaryMenuItem } from "../_components/secondary-menu";
 import { StatCard } from "../_components/stat-card";
 import { filterNavSections, getNavItem } from "../navigation";
-import { TENANT_STATUS_LABELS } from "../tenants/labels";
-import { loadTenantWidgetSummary, SUMMARY_UNAVAILABLE } from "../tenants/summary";
+import { tenantSummaryDetails } from "../tenants/_components/count-details-content";
+import { loadTenantSummary, SUMMARY_UNAVAILABLE } from "../tenants/summary";
 
 export const metadata: Metadata = { title: getNavItem("dashboard").label };
 
@@ -57,7 +56,7 @@ export default async function PlatformDashboardPage(props?: DashboardPageProps) 
   const dateRange     = parseDateRangeParams(params);
   const rangeLabel    = formatDateRangeSummary(dateRange);
   // The tenant figures are real; null when they could not be read (never read without the privilege).
-  const summary = canSeeTenants ? await loadTenantWidgetSummary(dateRange) : null;
+  const summary = canSeeTenants ? await loadTenantSummary(dateRange) : null;
   // Every module the owner may open, except the page this list is on (same rules as the sidebar).
   const quickAccess = filterNavSections(access.permissions)
     .flatMap((section) => section.items)
@@ -93,23 +92,26 @@ export default async function PlatformDashboardPage(props?: DashboardPageProps) 
                 ariaLabel="Filter platform overview by date range"
               />
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <ConsolidatedEntityWidget
-                title="Tenants"
-                totalLabel="Total Tenants"
+            <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {/* Each tenant figure opens the exact tenants it counts. */}
+              <StatCard
+                label="Total Tenants"
                 icon="building-2"
-                total={summary?.total ?? null}
-                statuses={summary?.statuses ?? null}
-                statusLabels={TENANT_STATUS_LABELS}
-                subtitle={rangeLabel || undefined}
-                unavailableNote={SUMMARY_UNAVAILABLE}
+                value={summary?.total ?? null}
+                note={summary ? (rangeLabel ? `Created ${rangeLabel}` : "Registered on your platform") : SUMMARY_UNAVAILABLE}
+                details={summary ? tenantSummaryDetails("all", summary, dateRange) : undefined}
+              />
+              <StatCard
+                label="Active Tenants"
+                icon="activity"
+                value={summary?.active ?? null}
+                note={summary ? "Accounts marked active" : SUMMARY_UNAVAILABLE}
+                details={summary ? tenantSummaryDetails("active", summary, dateRange) : undefined}
               />
               {/* Not collected yet, so no figure (and nothing to open) is shown. */}
-              <dl className="contents">
-                <StatCard label="Subscription Plans" icon="credit-card" value={null} note="Not configured yet" />
-                <StatCard label="Open Support Requests" icon="life-buoy" value={null} note="Not configured yet" />
-              </dl>
-            </div>
+              <StatCard label="Subscription Plans" icon="credit-card" value={null} note="Not configured yet" />
+              <StatCard label="Open Support Requests" icon="life-buoy" value={null} note="Not configured yet" />
+            </dl>
           </section>
         ) : null}
 

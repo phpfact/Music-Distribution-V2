@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccessDenied } from "@/components/shared";
-import { ConsolidatedEntityWidget } from "@/app/platform/(console)/_components/consolidated-entity-widget";
 import { PageHeader } from "@/app/platform/(console)/_components/page-header";
+import { StatCard } from "@/app/platform/(console)/_components/stat-card";
 import { Button } from "@/components/ui/button";
 import { requirePlatformAccess } from "@/lib/authz/platform";
 import { listNotificationHistory, parseNotificationHistoryQuery } from "@/lib/notifications/queries";
@@ -65,20 +65,38 @@ export default async function PlatformNotificationsPage({
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <ConsolidatedEntityWidget
-          title="Notifications"
-          totalLabel="Total Notifications"
-          total={page.summaryCounts.total}
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <StatCard
+          label="Total Notifications"
           icon="bell"
-          statuses={[
-            { status: "completed", count: page.summaryCounts.completed, label: "Completed" },
-            { status: "partially_failed", count: page.summaryCounts.partiallyFailed, label: "Partially Failed" },
-            { status: "failed", count: page.summaryCounts.failed, label: "Failed" },
-            { status: "queued", count: page.summaryCounts.queuedOrProcessing, label: "Queued / Processing" },
-          ]}
+          value={page.summaryCounts.total}
+          note="All sent and queued notices"
         />
-      </div>
+        <StatCard
+          label="Completed"
+          icon="circle-check"
+          value={page.summaryCounts.completed}
+          note="Delivered across channels"
+        />
+        <StatCard
+          label="Partially Failed"
+          icon="alert-triangle"
+          value={page.summaryCounts.partiallyFailed}
+          note="Some deliveries failed"
+        />
+        <StatCard
+          label="Failed"
+          icon="circle-x"
+          value={page.summaryCounts.failed}
+          note="All deliveries failed"
+        />
+        <StatCard
+          label="Queued / Processing"
+          icon="clock"
+          value={page.summaryCounts.queuedOrProcessing}
+          note="Pending or in progress"
+        />
+      </dl>
 
       <NotificationHistoryDirectory
         initialPage={page}

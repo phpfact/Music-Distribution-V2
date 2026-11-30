@@ -36,8 +36,12 @@ import { authorizePlatformActor, PLATFORM_RBAC_PATHS } from "../rbac-actor";
  * Created: 2026-10-16
  * Last modified: 2026-10-16
  */
-export async function loadSubPlatformOwnerRecordsAction(filter: RbacStatusFilter, page: number): Promise<RecordsResult<SubUserRowView>> {
-  return handleLoadSubUserRecords(() => authorizePlatformActor("platform.users.view"), filter, page);
+export async function loadSubPlatformOwnerRecordsAction(
+  filter: RbacStatusFilter,
+  page: number,
+  dateRange?: { from?: string; to?: string },
+): Promise<RecordsResult<SubUserRowView>> {
+  return handleLoadSubUserRecords(() => authorizePlatformActor("platform.users.view"), filter, page, dateRange);
 }
 
 /**

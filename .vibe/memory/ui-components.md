@@ -336,3 +336,19 @@ nothing here reads a session, a database or `server-only` code.
   light/dark semantic tokens (`--status-active`, `--status-warning`, `--status-info`,
   `--status-suspended`, `--status-danger`, `--status-neutral`, `--status-other`)
   in `globals.css`.
+
+## Separate Individual Widgets (2026-11-30)
+
+- Removed `ConsolidatedEntityWidget` (`consolidated-entity-widget.tsx`) and its
+  colored status progress bar / `--status-*` CSS tokens in `globals.css` so
+  every summary metric renders as its own independent card (`StatCard` or
+  `RegistrationSummaryCards`).
+- `StatCard` (`src/app/platform/(console)/_components/stat-card.tsx`) renders a
+  clean Shadcn `Card` with label (`<dt>`), icon (`Icon`), figure (`<dd>` with
+  optional clickable `CountDetails`), and optional note — without colored
+  decorative separator lines or heavy gradients.
+- `RegistrationSummaryCards` (`src/components/registrations/registration-summary.tsx`)
+  uses `grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5` for clean
+  mobile/tablet/desktop adaptation without cramped two-column phone cards or
+  horizontal overflow, and supports optional `dateRange` propagation to
+  `CountDetails`.
