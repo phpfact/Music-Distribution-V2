@@ -67,7 +67,27 @@ export type AuditAction =
   | "notification.push_config_saved"
   | "notification.push_config_validated"
   | "notification.push_test_sent"
-  | "notification.channel_toggled";
+  | "notification.channel_toggled"
+  // Subscriptions, Plans & Coupons (.vibe/memory/subscription-plans.md, coupon-codes.md)
+  | "plan.created"
+  | "plan.updated"
+  | "plan.archived"
+  | "plan.restored"
+  | "plan.default_changed"
+  | "subscription.assigned"
+  | "subscription.upgraded"
+  | "subscription.downgraded"
+  | "subscription.renewed"
+  | "subscription.reactivated"
+  | "subscription.suspended"
+  | "subscription.canceled"
+  | "subscription.auto_renew_updated"
+  | "subscription.override_updated"
+  | "storage.reconciled"
+  | "coupon.created"
+  | "coupon.activated"
+  | "coupon.deactivated"
+  | "coupon.redeemed";
 
 type AuditMetadataValue = string | number | boolean | null | string[] | AuditRequestContext;
 

@@ -502,8 +502,14 @@ export async function createSubUser(actor: AuthzActor, input: SubUserCreateInput
       const fresh = await ops.reloadActor();
       if (!holdsPrivilege(fresh, "usersCreate")) return { ...forbidden(fresh) } as Refusal<SubUserFieldErrors>;
 
-      // Step 5a: identities (workspace: the registration flow's advisory lock).
+      // Step 5a: identities (workspace: the registration flow's advisory lock) + sub-tenant quota.
       await ops.lockIdentities();
+      if (ops.checkSubUserQuota) {
+        const quota = await ops.checkSubUserQuota();
+        if (!quota.ok) {
+          return { ok: false, reason: "validation", error: quota.error } as Refusal<SubUserFieldErrors>;
+        }
+      }
       const conflicts = await ops.findIdentityConflicts({
         username: username.value,
         ...(emailValue ? { email: emailValue } : {}),

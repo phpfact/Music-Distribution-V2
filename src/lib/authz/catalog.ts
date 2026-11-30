@@ -88,11 +88,13 @@ const MODULES = [
   { key: "platform.users", domain: "platform", label: "Sub-Platform Owners", description: "The Platform Owner's team accounts.", core: true, sortOrder: 600 },
   { key: "platform.modules", domain: "platform", label: "Platform Modules", description: "The platform-wide switch of every platform module.", core: true, sortOrder: 700 },
   { key: "platform.notifications", domain: "platform", label: "Notifications", description: "Centralized multi-channel notification creation, history, retries and provider settings.", core: false, sortOrder: 800 },
+  { key: "platform.subscriptions", domain: "platform", label: "Subscriptions & Plans", description: "Subscription plans, tenant subscriptions, quota overrides and coupon codes.", core: false, sortOrder: 900 },
   // Tenant domain (tenant database)
   { key: "tenant.registrations", domain: "tenant", label: "Customer Registrations", description: "Customer sign-up requests and customer accounts.", core: false, sortOrder: 100 },
   // Added 2026-10-17 (.vibe/memory/customer-management.md): sorted right after registrations.
   { key: "tenant.customers", domain: "tenant", label: "Customers", description: "The workspace's customer accounts: artists, labels and white-label partners.", core: false, sortOrder: 150 },
   { key: "tenant.appearance", domain: "tenant", label: "Workspace Appearance", description: "The default appearance of the workspace.", core: false, sortOrder: 200 },
+  { key: "tenant.subscription", domain: "tenant", label: "Subscription & Billing", description: "Plan details, resource usage meters, renewals, upgrades and coupons.", core: true, sortOrder: 250 },
   { key: "tenant.roles", domain: "tenant", label: "Roles & Privileges", description: "Tenant roles and the privileges they grant.", core: true, sortOrder: 300 },
   { key: "tenant.users", domain: "tenant", label: "Sub-Tenants", description: "The tenant's team accounts.", core: true, sortOrder: 400 },
   // Customer domain (tenant database)
@@ -170,6 +172,11 @@ const PERMISSIONS = [
   { key: "platform.notifications.create", module: "platform.notifications", action: "create", label: "Create and send notifications", description: "Compose and dispatch multi-channel notifications to eligible tenants and users.", requires: ["platform.notifications.view"], sortOrder: 820 },
   { key: "platform.notifications.retry", module: "platform.notifications", action: "retry", label: "Retry and manage notifications", description: "Retry eligible failed channels and manage announcement visibility.", requires: ["platform.notifications.view"], sortOrder: 830 },
   { key: "platform.notifications.settings", module: "platform.notifications", action: "settings", label: "Manage notification settings", description: "Configure Email SMTP accounts, Firebase FCM push settings and channel switches.", requires: ["platform.notifications.view"], sortOrder: 840 },
+  // platform.subscriptions (.vibe/memory/subscription-plans.md, coupon-codes.md)
+  { key: "platform.subscriptions.view", module: "platform.subscriptions", action: "view", label: "View subscriptions, plans and coupons", description: "Open plans, tenant subscriptions, usage snapshots and coupon codes.", requires: [], sortOrder: 910 },
+  { key: "platform.subscriptions.plans", module: "platform.subscriptions", action: "plans", label: "Manage subscription plans", description: "Create, edit, archive, restore and set default subscription plans.", requires: ["platform.subscriptions.view"], sortOrder: 920 },
+  { key: "platform.subscriptions.manage", module: "platform.subscriptions", action: "manage", label: "Manage tenant subscriptions", description: "Assign, upgrade, downgrade, renew, suspend, cancel and override tenant subscriptions.", requires: ["platform.subscriptions.view", "platform.tenants.view"], sortOrder: 930 },
+  { key: "platform.subscriptions.coupons", module: "platform.subscriptions", action: "coupons", label: "Manage coupon codes", description: "Create, activate, deactivate and monitor coupon codes and redemption logs.", requires: ["platform.subscriptions.view"], sortOrder: 940 },
   // tenant.registrations
   { key: "tenant.registrations.view", module: "tenant.registrations", action: "view", label: "View customer registrations", description: "Open the customer registrations page and its counts.", requires: [], sortOrder: 110 },
   { key: "tenant.registrations.review", module: "tenant.registrations", action: "review", label: "Approve and reject registrations", description: "Approve or reject customer registrations.", requires: ["tenant.registrations.view"], sortOrder: 120 },
@@ -180,6 +187,9 @@ const PERMISSIONS = [
   { key: "tenant.customers.suspend", module: "tenant.customers", action: "suspend", label: "Suspend and reactivate customers", description: "Suspend a customer (and with it its sub-customers) and reactivate it again.", requires: ["tenant.customers.view"], sortOrder: 180 },
   // tenant.appearance
   { key: "tenant.appearance.manage_workspace", module: "tenant.appearance", action: "manage_workspace", label: "Manage workspace appearance", description: "Apply or reset the workspace default appearance.", requires: [], sortOrder: 210 },
+  // tenant.subscription (core: always accessible so expired tenants can renew/upgrade)
+  { key: "tenant.subscription.view", module: "tenant.subscription", action: "view", label: "View subscription and usage", description: "Open the workspace subscription summary, usage meters and invoice history.", requires: [], sortOrder: 260 },
+  { key: "tenant.subscription.manage", module: "tenant.subscription", action: "manage", label: "Manage subscription and coupons", description: "Upgrade, downgrade, renew and apply coupon codes to the workspace subscription.", requires: ["tenant.subscription.view"], sortOrder: 270 },
   // tenant.roles (core)
   { key: "tenant.roles.view", module: "tenant.roles", action: "view", label: "View roles", description: "Open the tenant roles and their privileges.", requires: [], sortOrder: 310 },
   { key: "tenant.roles.create", module: "tenant.roles", action: "create", label: "Create roles", description: "Create tenant roles.", requires: ["tenant.roles.view"], sortOrder: 320 },

@@ -174,6 +174,8 @@ export interface AuthzTxOps {
   setUserStatus(userId: string, change: "suspend" | "reactivate"): Promise<boolean>;
   /** Delete a sub-user/platform owner safely. */
   deleteUser?(userId: string): Promise<void>;
+  /** Enforce subscription/plan quota before inserting a sub-user (tenant scope). */
+  checkSubUserQuota?(): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 /** The reads of one scope plus its transactions. */

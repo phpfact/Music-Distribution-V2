@@ -17,6 +17,7 @@ import { MASTER_SYSTEM_KEYS } from "@/lib/authz/catalog";
 import { getControlDb } from "@/lib/db/control";
 import type { TenantDb } from "@/lib/db/tenant";
 import { hashPassword } from "@/lib/platform-auth/password";
+import { assertCanCreateCustomer } from "@/lib/subscriptions/quotas";
 import { describeError } from "@/lib/platform-auth/session";
 import { isUuid } from "@/lib/uuid";
 import {
@@ -340,14 +341,19 @@ export async function createCustomer(
     // Step 3: hash outside the transaction (Argon2 is deliberately slow).
     const passwordHash = await hashPassword(value.password);
 
-    // Step 4: one transaction under the identity lock: re-check, then write.
-    const outcome = await db.$transaction(async (tx): Promise<{ customerId: string } | { taken: CustomerFieldErrors }> => {
-      await lockWorkspaceIdentities(tx);
-      const taken = identityConflictErrors(await findIdentityConflicts(tx, identity));
-      if (Object.keys(taken).length > 0) return { taken };
-      return { customerId: await insertCustomerAccount(tx, value, passwordHash) };
-    });
-    // Someone claimed the email/username between step 2 and step 4.
+    // Step 4: one transaction under the identity lock: check quota, re-check, then write.
+    const outcome = await db.$transaction(
+      async (tx): Promise<{ customerId: string } | { taken: CustomerFieldErrors } | { quotaError: string }> => {
+        await lockWorkspaceIdentities(tx);
+        const quota = await assertCanCreateCustomer(tx, tenantId);
+        if (!quota.ok) return { quotaError: quota.error };
+        const taken = identityConflictErrors(await findIdentityConflicts(tx, identity));
+        if (Object.keys(taken).length > 0) return { taken };
+        return { customerId: await insertCustomerAccount(tx, value, passwordHash) };
+      },
+    );
+    // Someone claimed the email/username between step 2 and step 4, or quota was reached.
+    if ("quotaError" in outcome) return { ok: false, reason: "validation", fieldErrors: {}, formMessage: outcome.quotaError };
     if ("taken" in outcome) return { ok: false, reason: "validation", fieldErrors: outcome.taken };
 
     // Step 5: audit (no personal data in the metadata) and log.
