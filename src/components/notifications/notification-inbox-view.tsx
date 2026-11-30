@@ -47,14 +47,16 @@ export function NotificationInboxView({ panel, initialData }: NotificationInboxV
   const [data, setData]         = useState<InboxPageResult>(initialData);
   const [filter, setFilter]     = useState<"all" | "unread" | "read">("all");
   const [loading, setLoading]   = useState(false);
-  const [markingAll, setMarkAll] = useState(false);
-  const [selected, setSelected] = useState<InboxItemView | null>(null);
-  const [error, setError]       = useState<string | null>(null);
+  const [markingAll, setMarkAll]      = useState(false);
+  const [selected, setSelected]       = useState<InboxItemView | null>(null);
+  const [error, setError]             = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const loadPage = useCallback(
     async (nextFilter: "all" | "unread" | "read", nextPage: number) => {
       setLoading(true);
       setError(null);
+      setActionError(null);
       try {
         const resp = await fetch(
           `/api/notifications/inbox?panel=${encodeURIComponent(panel)}&filter=${nextFilter}&page=${nextPage}&pageSize=15`,
@@ -82,38 +84,52 @@ export function NotificationInboxView({ panel, initialData }: NotificationInboxV
 
   async function handleMarkRead(item: InboxItemView) {
     if (item.isRead) return;
-    const resp = await fetch("/api/notifications/inbox", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ panel, action: "mark_read", id: item.id }),
-    });
-    if (!resp.ok) return;
-    const json = (await resp.json()) as { unreadCount?: number };
-    const now  = new Date().toISOString();
-    setData((prev) => ({
-      ...prev,
-      unreadCount: typeof json.unreadCount === "number" ? json.unreadCount : Math.max(0, prev.unreadCount - 1),
-      items: prev.items.map((row) => (row.id === item.id ? { ...row, isRead: true, readAt: now } : row)),
-    }));
-    setSelected((prev) => (prev?.id === item.id ? { ...prev, isRead: true, readAt: now } : prev));
+    setActionError(null);
+    try {
+      const resp = await fetch("/api/notifications/inbox", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ panel, action: "mark_read", id: item.id }),
+      });
+      if (!resp.ok) {
+        setActionError("Could not mark notification as read.");
+        return;
+      }
+      const json = (await resp.json()) as { unreadCount?: number };
+      const now  = new Date().toISOString();
+      setData((prev) => ({
+        ...prev,
+        unreadCount: typeof json.unreadCount === "number" ? json.unreadCount : Math.max(0, prev.unreadCount - 1),
+        items: prev.items.map((row) => (row.id === item.id ? { ...row, isRead: true, readAt: now } : row)),
+      }));
+      setSelected((prev) => (prev?.id === item.id ? { ...prev, isRead: true, readAt: now } : prev));
+    } catch {
+      setActionError("Could not mark notification as read.");
+    }
   }
 
   async function handleMarkAllRead() {
     if (markingAll || data.unreadCount === 0) return;
     setMarkAll(true);
+    setActionError(null);
     try {
       const resp = await fetch("/api/notifications/inbox", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ panel, action: "mark_all_read" }),
       });
-      if (!resp.ok) return;
+      if (!resp.ok) {
+        setActionError("Could not mark all notifications as read.");
+        return;
+      }
       const now = new Date().toISOString();
       setData((prev) => ({
         ...prev,
         unreadCount: 0,
         items: prev.items.map((row) => ({ ...row, isRead: true, readAt: now })),
       }));
+    } catch {
+      setActionError("Could not mark all notifications as read.");
     } finally {
       setMarkAll(false);
     }
@@ -169,6 +185,12 @@ export function NotificationInboxView({ panel, initialData }: NotificationInboxV
           <div className="border-b border-border px-4 py-2.5">
             <PushOptInControl panel={panel} />
           </div>
+
+          {actionError ? (
+            <div role="alert" className="border-b border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+              {actionError}
+            </div>
+          ) : null}
 
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-12 text-sm text-fg-muted">

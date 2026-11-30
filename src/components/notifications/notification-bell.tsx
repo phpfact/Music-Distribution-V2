@@ -54,14 +54,16 @@ export function NotificationBell({
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const [items, setItems]             = useState<InboxItemView[]>([]);
   const [loading, setLoading]         = useState(false);
-  const [markingAll, setMarkingAll]   = useState(false);
-  const [error, setError]             = useState<string | null>(null);
-  const panelId                       = useId();
+  const [markingAll, setMarkingAll]     = useState(false);
+  const [error, setError]               = useState<string | null>(null);
+  const [actionError, setActionError]   = useState<string | null>(null);
+  const panelId                         = useId();
 
   const loadRecent = useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true);
       setError(null);
+      setActionError(null);
       try {
         const resp = await fetch(
           `/api/notifications/inbox?panel=${encodeURIComponent(panel)}&page=1&pageSize=6`,
@@ -113,35 +115,45 @@ export function NotificationBell({
   }
 
   async function handleMarkRead(id: string) {
+    setActionError(null);
     try {
       const resp = await fetch("/api/notifications/inbox", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ panel, action: "mark_read", id }),
       });
-      if (!resp.ok) return;
+      if (!resp.ok) {
+        setActionError("Could not mark notification as read.");
+        return;
+      }
       const data = (await resp.json()) as { unreadCount?: number };
       setItems((prev) =>
         prev.map((item) => (item.id === id ? { ...item, isRead: true, readAt: new Date().toISOString() } : item)),
       );
       if (typeof data.unreadCount === "number") setUnreadCount(data.unreadCount);
     } catch {
-      // Ignore transient failure; user can retry.
+      setActionError("Could not mark notification as read.");
     }
   }
 
   async function handleMarkAllRead() {
     if (markingAll || unreadCount === 0) return;
     setMarkingAll(true);
+    setActionError(null);
     try {
       const resp = await fetch("/api/notifications/inbox", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ panel, action: "mark_all_read" }),
       });
-      if (!resp.ok) return;
+      if (!resp.ok) {
+        setActionError("Could not mark all notifications as read.");
+        return;
+      }
       setItems((prev) => prev.map((item) => ({ ...item, isRead: true, readAt: new Date().toISOString() })));
       setUnreadCount(0);
+    } catch {
+      setActionError("Could not mark all notifications as read.");
     } finally {
       setMarkingAll(false);
     }
@@ -197,6 +209,11 @@ export function NotificationBell({
           </div>
 
           <div className="max-h-80 overflow-y-auto">
+            {actionError ? (
+              <div role="alert" className="border-b border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+                {actionError}
+              </div>
+            ) : null}
             {loading ? (
               <div className="flex items-center justify-center gap-2 py-8 text-sm text-fg-muted">
                 <Spinner className="size-4" />

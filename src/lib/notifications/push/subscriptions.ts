@@ -228,6 +228,68 @@ export async function countCallerActivePushSubscriptions(
 }
 
 /**
+ * Description: Efficiently determine in batched queries whether any recipient holds an active FCM push subscription.
+ * Input: List of NotificationRecipient records (`recipientScope`, `tenantId`, `userId`).
+ * Output: True when at least one eligible recipient has an active device token.
+ * Use case: Eliminating sequential N+1 queries when opening Retry Notification eligibility dialog.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-11-29
+ * Last modified: 2026-11-29
+ */
+export async function hasAnyActiveSubscriptionForRecipients(
+  recipients: ReadonlyArray<{
+    recipientScope: "platform_owner" | "tenant_admin" | "tenant_staff" | "customer_user" | "tenant_announcement";
+    tenantId: string | null;
+    userId: string;
+  }>,
+): Promise<boolean> {
+  const ownerIds: string[] = [];
+  const tenantBuckets    = new Map<string, { tenantId: string; area: "tenant" | "customer"; userIds: string[] }>();
+
+  for (const rec of recipients) {
+    if (rec.recipientScope === "tenant_announcement" || !isUuid(rec.userId)) continue;
+    if (rec.recipientScope === "platform_owner") {
+      ownerIds.push(rec.userId);
+      continue;
+    }
+    if (!rec.tenantId || !isUuid(rec.tenantId)) continue;
+    const area   = rec.recipientScope === "customer_user" ? "customer" : "tenant";
+    const key    = `${rec.tenantId}:${area}`;
+    const bucket = tenantBuckets.get(key) ?? { tenantId: rec.tenantId, area, userIds: [] };
+    bucket.userIds.push(rec.userId);
+    tenantBuckets.set(key, bucket);
+  }
+
+  if (ownerIds.length > 0) {
+    const count = await getControlDb().platformPushSubscription.count({
+      where: { ownerId: { in: ownerIds }, isActive: true },
+    });
+    if (count > 0) return true;
+  }
+
+  const buckets = [...tenantBuckets.values()];
+  for (let i = 0; i < buckets.length; i += 5) {
+    const slice   = buckets.slice(i, i + 5);
+    const matches = await Promise.all(
+      slice.map(async (bucket) => {
+        try {
+          const tenantDb = await openTenantDatabase(bucket.tenantId);
+          const count    = await tenantDb.pushSubscription.count({
+            where: { area: bucket.area, userId: { in: bucket.userIds }, isActive: true },
+          });
+          return count > 0;
+        } catch {
+          return false;
+        }
+      }),
+    );
+    if (matches.some(Boolean)) return true;
+  }
+
+  return false;
+}
+
+/**
  * Description: Send a live Test Push Notification via Firebase FCM to the owner's subscribed browsers (or a specific token).
  * Input: Initiating owner id, optional explicit token, and client IP.
  * Output: `{ ok, message }`.

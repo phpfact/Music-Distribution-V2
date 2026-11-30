@@ -1,28 +1,87 @@
 import { NextRequest, NextResponse } from "next/server";
-import { resolveAuthenticatedNotificationCaller } from "@/lib/notifications/caller";
+import {
+  checkNotificationRateLimit,
+  isPlainObject,
+  resolveAuthenticatedNotificationCaller,
+  toNotificationUserIdentity,
+  verifySameOriginMutationRequest,
+} from "@/lib/notifications/caller";
 import {
   countCallerActivePushSubscriptions,
   parsePushToken,
   removePushSubscription,
   upsertPushSubscription,
-  type PushSubscriberIdentity,
 } from "@/lib/notifications/push/subscriptions";
 
 export const dynamic = "force-dynamic";
 
-function toSubscriberIdentity(
-  caller: NonNullable<Awaited<ReturnType<typeof resolveAuthenticatedNotificationCaller>>>,
-): PushSubscriberIdentity {
-  if (caller.scope === "platform_owner") {
-    return { scope: "platform_owner", ownerId: caller.ownerId };
+const NO_STORE = { "Cache-Control": "no-store" } as const;
+
+type SubscriptionMutationContext = {
+  caller: NonNullable<Awaited<ReturnType<typeof resolveAuthenticatedNotificationCaller>>>;
+  body: Record<string, unknown>;
+  token: string;
+};
+
+async function authenticateSubscriptionMutation(
+  request: NextRequest,
+  bucket: string,
+): Promise<{ ok: true; ctx: SubscriptionMutationContext } | { ok: false; response: NextResponse }> {
+  if (!verifySameOriginMutationRequest(request.headers)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Forbidden cross-origin request" }, { status: 403, headers: NO_STORE }),
+    };
   }
-  return {
-    scope: "tenant_user",
-    tenantId: caller.tenantId,
-    userId: caller.userId,
-    area: caller.area,
-    db: caller.db,
-  };
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Invalid JSON payload" }, { status: 400, headers: NO_STORE }),
+    };
+  }
+  if (!isPlainObject(rawBody)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Invalid JSON payload" }, { status: 400, headers: NO_STORE }),
+    };
+  }
+
+  const caller = await resolveAuthenticatedNotificationCaller(
+    typeof rawBody.panel === "string" ? rawBody.panel : null,
+  );
+  if (!caller) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE }),
+    };
+  }
+
+  const guard = await checkNotificationRateLimit({
+    bucket,
+    actor: caller,
+    limit: 30,
+    windowSeconds: 60,
+  });
+  if (!guard.ok) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: guard.error }, { status: guard.status, headers: NO_STORE }),
+    };
+  }
+
+  const token = parsePushToken(rawBody.token);
+  if (!token) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Invalid FCM registration token" }, { status: 400, headers: NO_STORE }),
+    };
+  }
+
+  return { ok: true, ctx: { caller, body: rawBody, token } };
 }
 
 /**
@@ -35,35 +94,17 @@ function toSubscriberIdentity(
  * Last modified: 2026-11-29
  */
 export async function POST(request: NextRequest) {
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
-  }
+  const auth = await authenticateSubscriptionMutation(request, "push-sub-upsert");
+  if (!auth.ok) return auth.response;
 
-  const caller = await resolveAuthenticatedNotificationCaller(
-    typeof body.panel === "string" ? body.panel : null,
-  );
-  if (!caller) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
-  }
+  const { caller, body, token } = auth.ctx;
+  const identity                = toNotificationUserIdentity(caller);
+  const deviceLabel             = typeof body.deviceLabel === "string" ? body.deviceLabel : null;
+  const userAgent               = request.headers.get("user-agent");
+  const { id }                  = await upsertPushSubscription(identity, token, { deviceLabel, userAgent });
+  const activeDeviceCount       = await countCallerActivePushSubscriptions(identity);
 
-  const token = parsePushToken(body.token);
-  if (!token) {
-    return NextResponse.json({ error: "Invalid FCM registration token" }, { status: 400 });
-  }
-
-  const identity          = toSubscriberIdentity(caller);
-  const deviceLabel       = typeof body.deviceLabel === "string" ? body.deviceLabel : null;
-  const userAgent         = request.headers.get("user-agent");
-  const { id }            = await upsertPushSubscription(identity, token, { deviceLabel, userAgent });
-  const activeDeviceCount = await countCallerActivePushSubscriptions(identity);
-
-  return NextResponse.json(
-    { ok: true, id, activeDeviceCount },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return NextResponse.json({ ok: true, id, activeDeviceCount }, { headers: NO_STORE });
 }
 
 /**
@@ -76,31 +117,13 @@ export async function POST(request: NextRequest) {
  * Last modified: 2026-11-29
  */
 export async function DELETE(request: NextRequest) {
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
-  }
+  const auth = await authenticateSubscriptionMutation(request, "push-sub-delete");
+  if (!auth.ok) return auth.response;
 
-  const caller = await resolveAuthenticatedNotificationCaller(
-    typeof body.panel === "string" ? body.panel : null,
-  );
-  if (!caller) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
-  }
-
-  const token = parsePushToken(body.token);
-  if (!token) {
-    return NextResponse.json({ error: "Invalid FCM registration token" }, { status: 400 });
-  }
-
-  const identity          = toSubscriberIdentity(caller);
+  const { caller, token } = auth.ctx;
+  const identity          = toNotificationUserIdentity(caller);
   const removed           = await removePushSubscription(identity, token);
   const activeDeviceCount = await countCallerActivePushSubscriptions(identity);
 
-  return NextResponse.json(
-    { ok: true, removed, activeDeviceCount },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return NextResponse.json({ ok: true, removed, activeDeviceCount }, { headers: NO_STORE });
 }

@@ -8,6 +8,7 @@ import "server-only";
  */
 import { getControlDb } from "@/lib/db/control";
 import type { TenantDb } from "@/lib/db/tenant";
+import { sanitizeLogMessage } from "@/lib/log-sanitizer";
 import { isUuid } from "@/lib/uuid";
 import type { AnnouncementStyleValue } from "./types";
 
@@ -110,17 +111,24 @@ export async function dismissTenantAnnouncement(
     },
   });
 
-  await getControlDb().notificationEvent.create({
-    data: {
-      notificationId: row.sourceNotificationId,
-      tenantId,
-      actorScope: "tenant_staff",
-      actorId: staffUserId,
-      channelKey: "announcement_bar",
-      eventType: "dismissed",
-      occurredAt: now,
-    },
-  });
+  try {
+    await getControlDb().notificationEvent.create({
+      data: {
+        notificationId: row.sourceNotificationId,
+        tenantId,
+        actorScope: "tenant_staff",
+        actorId: staffUserId,
+        channelKey: "announcement_bar",
+        eventType: "dismissed",
+        occurredAt: now,
+      },
+    });
+  } catch (err) {
+    console.warn(
+      "[notifications:announcement] failed to record dismiss telemetry",
+      sanitizeLogMessage(err instanceof Error ? err.message : String(err)),
+    );
+  }
 
   return { ok: true };
 }

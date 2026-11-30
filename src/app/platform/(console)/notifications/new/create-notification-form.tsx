@@ -744,7 +744,11 @@ export function CreateNotificationForm({
                       </NativeSelect>
                     </Field>
 
-                    <Field htmlFor={`${baseId}-ann-priority`} label="Priority">
+                    <Field
+                      htmlFor={`${baseId}-ann-priority`}
+                      label="Priority"
+                      error={fieldErrors.announcementPriority}
+                    >
                       <Input
                         id={`${baseId}-ann-priority`}
                         type="number"

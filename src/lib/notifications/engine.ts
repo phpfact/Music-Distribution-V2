@@ -21,7 +21,7 @@ import type { DeliveryExecutionContext } from "./drivers/contract";
 import { FIREBASE_FCM_PROVIDER } from "./push/config";
 import { firebaseFcmProvider } from "./push/firebase-fcm.provider";
 import { getPushProvider } from "./push/provider";
-import { listActiveTokensForRecipient } from "./push/subscriptions";
+import { hasAnyActiveSubscriptionForRecipients } from "./push/subscriptions";
 import {
   kickNotificationQueue,
   registerNotificationJobHandler,
@@ -37,6 +37,9 @@ import {
   readChannelRegistryFlags,
 } from "./registry";
 import {
+  ANNOUNCEMENT_PRIORITY_DEFAULT,
+  ANNOUNCEMENT_PRIORITY_MAX,
+  ANNOUNCEMENT_PRIORITY_MIN,
   ANNOUNCEMENT_STYLES,
   CHANNEL_CATALOG,
   computeOverallNotificationStatus,
@@ -75,6 +78,7 @@ export type NotificationFieldErrors = Partial<
     | "notificationType"
     | "recipients"
     | "channels"
+    | "announcementPriority"
     | "announcementStartAt"
     | "announcementEndAt",
     string
@@ -325,9 +329,20 @@ export async function createAndDispatchNotification(
   const hasAnnouncement = selectedChannels.includes("announcement_bar");
   const announcementStyle: AnnouncementStyleValue =
     ANNOUNCEMENT_STYLES.find((s) => s === input.announcementStyle) ?? "info";
-  const rawPriority = Number(input.announcementPriority ?? 10);
-  const announcementPriority =
-    Number.isInteger(rawPriority) && rawPriority >= 1 && rawPriority <= 100 ? rawPriority : 10;
+  let announcementPriority = ANNOUNCEMENT_PRIORITY_DEFAULT;
+  if (hasAnnouncement && input.announcementPriority !== undefined && input.announcementPriority !== null && input.announcementPriority !== "") {
+    const rawPriority = Number(input.announcementPriority);
+    if (!Number.isInteger(rawPriority) || rawPriority < ANNOUNCEMENT_PRIORITY_MIN || rawPriority > ANNOUNCEMENT_PRIORITY_MAX) {
+      return {
+        ok: false,
+        error: `Announcement priority must be a whole number between ${ANNOUNCEMENT_PRIORITY_MIN} and ${ANNOUNCEMENT_PRIORITY_MAX}.`,
+        fieldErrors: {
+          announcementPriority: `Enter a priority between ${ANNOUNCEMENT_PRIORITY_MIN} and ${ANNOUNCEMENT_PRIORITY_MAX}.`,
+        },
+      };
+    }
+    announcementPriority = rawPriority;
+  }
   const announcementDismissible =
     typeof input.announcementDismissible === "boolean" ? input.announcementDismissible : true;
 
@@ -787,20 +802,14 @@ export async function getRetryPopupModel(notificationId: string): Promise<RetryP
   const availability = await listChannelAvailability();
   const availByKey   = new Map(availability.map((item) => [item.key, item]));
 
-  // Check if FCM is configured & at least one recipient has an active push subscription.
-  const pushProvider = getPushProvider(FIREBASE_FCM_PROVIDER) ?? firebaseFcmProvider;
-  const pushAvail    = await pushProvider.getAvailability();
-  let hasAnyPushSub  = false;
-  if (pushAvail.available) {
-    for (const rec of notification.recipients) {
-      if (rec.recipientScope === "tenant_announcement") continue;
-      const tokens = await listActiveTokensForRecipient(rec);
-      if (tokens.length > 0) {
-        hasAnyPushSub = true;
-        break;
-      }
-    }
-  }
+  // Check FCM availability & batched subscription presence ONLY if Push Notification was part of this notification.
+  const hasPushChannel = notification.selectedChannels.some((c) => c.channelKey === "push_notification");
+  const pushProvider   = getPushProvider(FIREBASE_FCM_PROVIDER) ?? firebaseFcmProvider;
+  const pushAvail      = hasPushChannel ? await pushProvider.getAvailability() : { available: false };
+  const hasAnyPushSub  =
+    hasPushChannel && pushAvail.available
+      ? await hasAnyActiveSubscriptionForRecipients(notification.recipients)
+      : false;
 
   const channels: RetryChannelOption[] = notification.selectedChannels.map((ch) => {
     const key      = ch.channelKey as ChannelKey;
@@ -1094,21 +1103,28 @@ export async function setNotificationAnnouncementActive(
   });
 
   let updatedTenants = 0;
-  for (const target of notification.selectedTenants) {
-    try {
-      const tenantDb = await openTenantDatabase(target.tenantId);
-      const res      = await tenantDb.tenantAnnouncement.updateMany({
-        where: { sourceNotificationId: notificationId },
-        data: { isActive: active },
-      });
-      if (res.count > 0) updatedTenants += 1;
-    } catch (error) {
-      console.error(
-        `[announcement] failed syncing active=${active} for tenant ${target.tenantId}: ${sanitizeLogMessage(
-          error instanceof Error ? error.message : String(error),
-        )}`,
-      );
-    }
+  for (let i = 0; i < notification.selectedTenants.length; i += 5) {
+    const slice   = notification.selectedTenants.slice(i, i + 5);
+    const results = await Promise.all(
+      slice.map(async (target) => {
+        try {
+          const tenantDb = await openTenantDatabase(target.tenantId);
+          const res      = await tenantDb.tenantAnnouncement.updateMany({
+            where: { sourceNotificationId: notificationId },
+            data: { isActive: active },
+          });
+          return res.count > 0 ? 1 : 0;
+        } catch (error) {
+          console.error(
+            `[announcement] failed syncing active=${active} for tenant ${target.tenantId}: ${sanitizeLogMessage(
+              error instanceof Error ? error.message : String(error),
+            )}`,
+          );
+          return 0;
+        }
+      }),
+    );
+    for (const count of results) updatedTenants += count;
   }
 
   await recordAudit(db, {

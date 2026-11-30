@@ -60,18 +60,19 @@ export async function listInboxNotifications(
       ...(filter === "unread" ? { isRead: false } : filter === "read" ? { isRead: true } : {}),
     };
 
-    const [unreadCount, total, rows] = await Promise.all([
+    const [unreadCount, total] = await Promise.all([
       db.platformSoftwareNotification.count({ where: { ...baseWhere, isRead: false } }),
       db.platformSoftwareNotification.count({ where }),
-      db.platformSoftwareNotification.findMany({
-        where,
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        skip: (pageReq - 1) * pageSize,
-        take: pageSize,
-      }),
     ]);
+    const pageCount   = Math.max(1, Math.ceil(total / pageSize));
+    const clampedPage = Math.min(pageReq, pageCount);
+    const rows        = await db.platformSoftwareNotification.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (clampedPage - 1) * pageSize,
+      take: pageSize,
+    });
 
-    const pageCount = Math.max(1, Math.ceil(total / pageSize));
     return {
       items: rows.map((row) => ({
         id: row.id,
@@ -85,7 +86,7 @@ export async function listInboxNotifications(
       })),
       unreadCount,
       total,
-      page: Math.min(pageReq, pageCount),
+      page: clampedPage,
       pageCount,
     };
   }
@@ -96,18 +97,19 @@ export async function listInboxNotifications(
     ...(filter === "unread" ? { isRead: false } : filter === "read" ? { isRead: true } : {}),
   };
 
-  const [unreadCount, total, rows] = await Promise.all([
+  const [unreadCount, total] = await Promise.all([
     identity.db.softwareNotification.count({ where: { ...baseWhere, isRead: false } }),
     identity.db.softwareNotification.count({ where }),
-    identity.db.softwareNotification.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (pageReq - 1) * pageSize,
-      take: pageSize,
-    }),
   ]);
+  const pageCount   = Math.max(1, Math.ceil(total / pageSize));
+  const clampedPage = Math.min(pageReq, pageCount);
+  const rows        = await identity.db.softwareNotification.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (clampedPage - 1) * pageSize,
+    take: pageSize,
+  });
 
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   return {
     items: rows.map((row) => ({
       id: row.id,
@@ -121,7 +123,7 @@ export async function listInboxNotifications(
     })),
     unreadCount,
     total,
-    page: Math.min(pageReq, pageCount),
+    page: clampedPage,
     pageCount,
   };
 }

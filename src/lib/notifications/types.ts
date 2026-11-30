@@ -125,6 +125,10 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationTypeValue, string> = {
 export const ANNOUNCEMENT_STYLES = ["info", "success", "warning", "danger"] as const;
 export type AnnouncementStyleValue = (typeof ANNOUNCEMENT_STYLES)[number];
 
+export const ANNOUNCEMENT_PRIORITY_MIN     = 1;
+export const ANNOUNCEMENT_PRIORITY_MAX     = 1000;
+export const ANNOUNCEMENT_PRIORITY_DEFAULT = 100;
+
 export const ANNOUNCEMENT_STYLE_LABELS: Record<AnnouncementStyleValue, string> = {
   info: "Info",
   success: "Success",

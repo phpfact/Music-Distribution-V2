@@ -368,3 +368,69 @@ describe("Tenant vs Customer Panel Isolation & Public Push/Webhook Routes", () =
     }
   });
 });
+
+describe("Notification API CSRF, Payload Validation & Same-Origin Guards", () => {
+  it("blocks cross-origin mutations (403) and malformed non-object JSON payloads (400)", async () => {
+    const platformOrigin = `http://${BASE_DOMAIN}${PORT_SUFFIX}`;
+    const staffCookieStr = `md_tenant_session=${staffSessionToken}`;
+    const deniedCookie   = `md_platform_session=${deniedPlatformToken}`;
+
+    // Cross-origin CSRF attempts rejected 403 across Inbox, Push, and Announcement Dismiss routes
+    const crossInbox = await sendHttp({
+      path: "/api/notifications/inbox",
+      method: "PATCH",
+      cookie: deniedCookie,
+      headers: { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
+      body: JSON.stringify({ panel: "platform", action: "mark_all_read" }),
+    });
+    expect(crossInbox.status).toBe(403);
+
+    const crossPush = await sendHttp({
+      path: "/api/notifications/push/subscriptions",
+      method: "POST",
+      hostHeader: tenantHost,
+      cookie: staffCookieStr,
+      headers: { Origin: "https://evil.example" },
+      body: JSON.stringify({ panel: "tenant", token: "valid-token-example-1234567890" }),
+    });
+    expect(crossPush.status).toBe(403);
+
+    const crossDismiss = await sendHttp({
+      path: `/api/workspace/announcements/${encodeURIComponent(announcementId)}/dismiss`,
+      method: "POST",
+      hostHeader: tenantHost,
+      cookie: staffCookieStr,
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(crossDismiss.status).toBe(403);
+
+    // Non-object JSON array rejected 400 cleanly (never 500)
+    const nonObjectInbox = await sendHttp({
+      path: "/api/notifications/inbox",
+      method: "PATCH",
+      cookie: deniedCookie,
+      headers: { Origin: platformOrigin },
+      body: JSON.stringify(["not-an-object"]),
+    });
+    expect(nonObjectInbox.status).toBe(400);
+
+    // Same-origin valid mutations succeed
+    const sameOriginInbox = await sendHttp({
+      path: "/api/notifications/inbox",
+      method: "PATCH",
+      cookie: deniedCookie,
+      headers: { Origin: platformOrigin },
+      body: JSON.stringify({ panel: "platform", action: "mark_all_read" }),
+    });
+    expect(sameOriginInbox.status).toBe(200);
+
+    const sameOriginDismiss = await sendHttp({
+      path: `/api/workspace/announcements/${encodeURIComponent(announcementId)}/dismiss`,
+      method: "POST",
+      hostHeader: tenantHost,
+      cookie: staffCookieStr,
+      headers: { Origin: `http://${tenantHost}` },
+    });
+    expect(sameOriginDismiss.status).toBe(200);
+  });
+});

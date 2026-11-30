@@ -492,4 +492,92 @@ describe("Independent failure isolation, recipient eligibility, and Announcement
     );
     expect(tenantBInboxAfterAll.items.some((i) => i.sourceNotificationId === allRes.notificationId)).toBe(true);
   });
+
+  it("validates announcement priority bounds (1..1000) and clamps out-of-range pagination cleanly", async () => {
+    const badTooHigh = await createAndDispatchNotification(
+      ownerPrimary,
+      {
+        subject: "Priority Overflow Check",
+        description: "Priority above 1000 should be rejected explicitly.",
+        notificationType: "important_announcement",
+        allTenants: false,
+        selectedTenantIds: [tenantA.tenant.id],
+        selectedOwnerIds: [],
+        selectedUsers: [],
+        selectedChannels: ["announcement_bar"],
+        announcementPriority: 1001,
+      },
+      { skipRateLimit: true },
+    );
+    expect(badTooHigh.ok).toBe(false);
+    if (!badTooHigh.ok) {
+      expect(badTooHigh.fieldErrors?.announcementPriority).toBeTruthy();
+    }
+
+    const badZero = await createAndDispatchNotification(
+      ownerPrimary,
+      {
+        subject: "Priority Zero Check",
+        description: "Priority below 1 should be rejected explicitly.",
+        notificationType: "important_announcement",
+        allTenants: false,
+        selectedTenantIds: [tenantA.tenant.id],
+        selectedOwnerIds: [],
+        selectedUsers: [],
+        selectedChannels: ["announcement_bar"],
+        announcementPriority: 0,
+      },
+      { skipRateLimit: true },
+    );
+    expect(badZero.ok).toBe(false);
+    if (!badZero.ok) {
+      expect(badZero.fieldErrors?.announcementPriority).toBeTruthy();
+    }
+
+    const validHigh = await createAndDispatchNotification(
+      ownerPrimary,
+      {
+        subject: "Priority 500 Preservation",
+        description: "Priority 500 must be preserved without clamping to 10.",
+        notificationType: "important_announcement",
+        allTenants: false,
+        selectedTenantIds: [tenantA.tenant.id],
+        selectedOwnerIds: [],
+        selectedUsers: [],
+        selectedChannels: ["announcement_bar", "software_notification"],
+        announcementPriority: 500,
+      },
+      { skipRateLimit: true },
+    );
+    expect(validHigh.ok).toBe(true);
+    if (!validHigh.ok) return;
+
+    await drainNotificationQueue();
+
+    const detail = await getNotificationDetails(validHigh.notificationId);
+    expect(detail?.announcementPriority).toBe(500);
+
+    const annRow = await tenantA.ws.db.tenantAnnouncement.findFirst({
+      where: { sourceNotificationId: validHigh.notificationId },
+    });
+    expect(annRow?.priority).toBe(500);
+
+    // Out-of-bounds page number clamps cleanly to last valid page without returning empty rows
+    const overPageHistory = await listNotificationHistory({
+      q: "",
+      status: "all",
+      type: "all",
+      channel: "all",
+      page: 99,
+    });
+    expect(overPageHistory.page).toBe(overPageHistory.pageCount);
+    expect(overPageHistory.rows.length).toBeGreaterThan(0);
+
+    const overPageInbox = await listInboxNotifications(
+      { scope: "tenant_user", tenantId: tenantA.tenant.id, userId: tenantA.adminId, area: "tenant", db: tenantA.ws.db },
+      { page: 99, pageSize: 20 },
+    );
+    expect(overPageInbox.page).toBe(overPageInbox.pageCount);
+    expect(overPageInbox.items.length).toBeGreaterThan(0);
+  });
 });

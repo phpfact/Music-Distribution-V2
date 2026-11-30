@@ -1,8 +1,8 @@
 "use client";
 
-import { History, RotateCcw } from "lucide-react";
+import { History, RefreshCw, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Notice, ToneBadge } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -61,9 +61,15 @@ export function NotificationDetailClient({
   canManageAnnouncement: boolean;
 }) {
   const router                                = useRouter();
+  const [refreshing, startRefresh]            = useTransition();
   const [retryOpen, setRetryOpen]             = useState(false);
   const [selectedDelivery, setSelectedDel]    = useState<DeliveryRow | null>(null);
-  const [annActive, setAnnActive]             = useState(detail.announcementActive);
+  const [annState, setAnnState]               = useState({
+    server: detail.announcementActive,
+    active: detail.announcementActive,
+  });
+  const annActive                             =
+    annState.server === detail.announcementActive ? annState.active : detail.announcementActive;
   const [togglingAnn, setTogglingAnn]         = useState(false);
   const [bannerNotice, setBannerNotice]       = useState<{ variant: "success" | "error"; text: string } | null>(null);
 
@@ -90,7 +96,7 @@ export function NotificationDetailClient({
         setBannerNotice({ variant: "error", text: res.error ?? "Could not update announcement state." });
         return;
       }
-      setAnnActive(checked);
+      setAnnState({ server: detail.announcementActive, active: checked });
       setBannerNotice({
         variant: "success",
         text: `Announcement Bar ${checked ? "activated" : "paused"} across ${res.updatedTenants ?? 0} tenant(s).`,
@@ -126,12 +132,24 @@ export function NotificationDetailClient({
             </CardDescription>
           </div>
 
-          {canRetry ? (
-            <Button type="button" size="sm" onClick={() => setRetryOpen(true)}>
-              <RotateCcw aria-hidden="true" className="mr-1.5 size-4" />
-              Retry Channels
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={refreshing}
+              onClick={() => startRefresh(() => router.refresh())}
+            >
+              <RefreshCw aria-hidden="true" className={refreshing ? "mr-1.5 size-4 animate-spin" : "mr-1.5 size-4"} />
+              Refresh
             </Button>
-          ) : null}
+            {canRetry ? (
+              <Button type="button" size="sm" onClick={() => setRetryOpen(true)}>
+                <RotateCcw aria-hidden="true" className="mr-1.5 size-4" />
+                Retry Channels
+              </Button>
+            ) : null}
+          </div>
         </CardHeader>
 
         <CardContent className="space-y-4 p-5">
@@ -280,7 +298,14 @@ export function NotificationDetailClient({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {detail.deliveries.rows.map((row) => (
+              {detail.deliveries.rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="py-8 text-center text-sm text-fg-muted">
+                    No delivery records match the current filter.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                detail.deliveries.rows.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>
                     <p className="font-medium text-fg">{row.recipientName}</p>
@@ -327,7 +352,8 @@ export function NotificationDetailClient({
                     </Button>
                   </TableCell>
                 </TableRow>
-              ))}
+                ))
+              )}
             </TableBody>
           </Table>
         </div>

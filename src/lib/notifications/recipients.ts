@@ -357,10 +357,11 @@ export async function resolveNotificationTargets(input: {
     }
   }
 
+  const tenantAnnouncementRecipients: ResolvedRecipientRecord[] = [];
   for (const tenant of targetedTenants) {
     if (needsTenantAnnouncement) {
       const key = `tenant_announcement:${tenant.id}`;
-      recipientsByKey.set(key, {
+      tenantAnnouncementRecipients.push({
         recipientScope: "tenant_announcement",
         tenantId: tenant.id,
         tenantNameSnapshot: tenant.name,
@@ -370,25 +371,44 @@ export async function resolveNotificationTargets(input: {
         eligibilityKey: key,
       });
     }
+  }
+  for (const rec of tenantAnnouncementRecipients) {
+    recipientsByKey.set(rec.eligibilityKey, rec);
+  }
 
-    if (needsTenantAdminUser) {
-      const tenantDb = await openTenantDatabase(tenant.id);
-      const primaryAdmin = await tenantDb.user.findFirst({
-        where: {
-          status: "active",
-          customerId: null,
-          OR: [
-            { isPrimary: true },
-            ...(tenant.adminUserId ? [{ id: tenant.adminUserId }] : []),
-            { username: tenant.adminUsername },
-          ],
-          roleAssignment: { is: { role: { status: "active" } } },
-        },
-        select: { id: true, name: true, email: true },
-        orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
-      });
+  if (needsTenantAdminUser && targetedTenants.length > 0) {
+    // Batch tenant database queries in small chunks to avoid sequential N+1 latency and pool pressure.
+    const TENANT_LOOKUP_BATCH_SIZE = 5;
+    for (let i = 0; i < targetedTenants.length; i += TENANT_LOOKUP_BATCH_SIZE) {
+      const slice   = targetedTenants.slice(i, i + TENANT_LOOKUP_BATCH_SIZE);
+      const settled = await Promise.all(
+        slice.map(async (tenant) => {
+          try {
+            const tenantDb     = await openTenantDatabase(tenant.id);
+            const primaryAdmin = await tenantDb.user.findFirst({
+              where: {
+                status: "active",
+                customerId: null,
+                OR: [
+                  { isPrimary: true },
+                  ...(tenant.adminUserId ? [{ id: tenant.adminUserId }] : []),
+                  { username: tenant.adminUsername },
+                ],
+                roleAssignment: { is: { role: { status: "active" } } },
+              },
+              select: { id: true, name: true, email: true },
+              orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+            });
+            return { tenant, primaryAdmin };
+          } catch (error) {
+            if (!input.allTenants) throw error;
+            return { tenant, primaryAdmin: null };
+          }
+        }),
+      );
 
-      if (primaryAdmin) {
+      for (const { tenant, primaryAdmin } of settled) {
+        if (!primaryAdmin) continue;
         const key = `user:tenant:${tenant.id}:${primaryAdmin.id}`;
         recipientsByKey.set(key, {
           recipientScope: "tenant_admin",

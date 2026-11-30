@@ -362,4 +362,65 @@ describe("Channel-selective manual Retry popup & duplicate-creation guards", () 
     expect(annAfter).toBe(1);
     expect(swAfter).toBe(1);
   });
+
+  it("computes batched Push retry eligibility accurately across unsubscribed and mixed-subscription recipient sets", async () => {
+    setSmtpTransportFactoryForTests(() => ({
+      verify: async () => undefined,
+      sendMail: async () => {
+        throw new Error("Simulated transient SMTP failure");
+      },
+    }));
+
+    const unsubOnly = await createAndDispatchNotification(
+      ownerId,
+      {
+        subject: "Unsubscribed Owner Push Check",
+        description: "Verify batched subscription check marks Push ineligible for retry when no target subscribes.",
+        notificationType: "security_alert",
+        allTenants: false,
+        selectedTenantIds: [],
+        selectedOwnerIds: [ownerNoPushId],
+        selectedUsers: [],
+        selectedChannels: ["email", "push_notification"],
+      },
+      { skipRateLimit: true },
+    );
+    expect(unsubOnly.ok).toBe(true);
+    if (!unsubOnly.ok) return;
+
+    await drainNotificationQueue();
+
+    const unsubPopup = await getRetryPopupModel(unsubOnly.notificationId);
+    expect(unsubPopup?.channels.find((c) => c.channelKey === "email")).toMatchObject({
+      eligibleForRetry: true,
+    });
+    expect(unsubPopup?.channels.find((c) => c.channelKey === "push_notification")).toMatchObject({
+      eligibleForRetry: false,
+    });
+
+    // Mixed targets: unsubscribed owner + subscribed tenant staff -> batched query still detects eligible push subscription!
+    const mixed = await createAndDispatchNotification(
+      ownerId,
+      {
+        subject: "Mixed Push Eligibility Check",
+        description: "Verify batched subscription lookup returns true when at least one recipient is subscribed.",
+        notificationType: "security_alert",
+        allTenants: false,
+        selectedTenantIds: [tenantA.tenant.id],
+        selectedOwnerIds: [ownerNoPushId],
+        selectedUsers: [],
+        selectedChannels: ["email", "push_notification"],
+      },
+      { skipRateLimit: true },
+    );
+    expect(mixed.ok).toBe(true);
+    if (!mixed.ok) return;
+
+    await drainNotificationQueue();
+
+    const mixedPopup = await getRetryPopupModel(mixed.notificationId);
+    expect(mixedPopup?.channels.find((c) => c.channelKey === "push_notification")).toMatchObject({
+      eligibleForRetry: true,
+    });
+  });
 });

@@ -209,32 +209,34 @@ export async function listNotificationHistory(
       : {}),
   };
 
-  const [total, grouped, rows] = await Promise.all([
+  const [total, grouped] = await Promise.all([
     db.notification.count({ where }),
     db.notification.groupBy({
       by: ["overallStatus"],
       _count: { _all: true },
     }),
-    db.notification.findMany({
-      where,
-      select: {
-        id: true,
-        subject: true,
-        notificationType: true,
-        overallStatus: true,
-        createdAt: true,
-        createdBy: { select: { fullName: true, username: true } },
-        selectedChannels: { select: { channelKey: true, channelNameSnapshot: true } },
-        _count: { select: { recipients: true, selectedTenants: true } },
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (query.page - 1) * HISTORY_PAGE_SIZE,
-      take: HISTORY_PAGE_SIZE,
-    }),
   ]);
 
-  const pageCount = Math.max(1, Math.ceil(total / HISTORY_PAGE_SIZE));
-  const ids       = rows.map((row) => row.id);
+  const pageCount   = Math.max(1, Math.ceil(total / HISTORY_PAGE_SIZE));
+  const clampedPage = Math.min(query.page, pageCount);
+  const rows        = await db.notification.findMany({
+    where,
+    select: {
+      id: true,
+      subject: true,
+      notificationType: true,
+      overallStatus: true,
+      createdAt: true,
+      createdBy: { select: { fullName: true, username: true } },
+      selectedChannels: { select: { channelKey: true, channelNameSnapshot: true } },
+      _count: { select: { recipients: true, selectedTenants: true } },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (clampedPage - 1) * HISTORY_PAGE_SIZE,
+    take: HISTORY_PAGE_SIZE,
+  });
+
+  const ids = rows.map((row) => row.id);
 
   // Aggregate per-channel delivery statuses in ONE grouped query (avoids N+1).
   const groupedDeliveries =
@@ -300,7 +302,7 @@ export async function listNotificationHistory(
       channelSummaries: [...(summaryMap.get(row.id)?.values() ?? [])],
     })),
     total,
-    page: Math.min(query.page, pageCount),
+    page: clampedPage,
     pageCount,
     summaryCounts: {
       total: totalAll,
