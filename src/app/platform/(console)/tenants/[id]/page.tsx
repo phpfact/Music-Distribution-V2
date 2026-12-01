@@ -81,6 +81,8 @@ type TenantPagePermissions = {
   registrations: boolean;
   /** platform.tenant_modules.manage: the switches of the Module access section. */
   modules: boolean;
+  /** platform.tenants.login: direct login to the tenant workspace. */
+  login: boolean;
 };
 
 // The page shown instead of the details when platform.tenants.view is missing.
@@ -155,6 +157,7 @@ export default async function TenantDetailsPage({
     storage: access.can("platform.tenants.storage"),
     registrations: access.can("platform.tenant_registrations.view"),
     modules: access.can("platform.tenant_modules.manage"),
+    login: access.can("platform.tenants.login"),
   };
   const { id } = await params;
   const tenant = await loadTenant(id);
@@ -208,6 +211,17 @@ export default async function TenantDetailsPage({
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            {can.login &&
+            tenant.status === "active" &&
+            tenant.database.schemaStatus === "current" &&
+            tenant.domains.subdomain !== null ? (
+              <form method="POST" action={`${TENANTS_PATH}/${tenant.id}/login-as`} target="_blank">
+                <Button type="submit" variant="default">
+                  <Icon name="log-in" className="size-4" />
+                  Login as Tenant
+                </Button>
+              </form>
+            ) : null}
             {/* Customer sign-ups exist only once the tenant's database is set up. */}
             {can.registrations && (tenant.status === "active" || tenant.status === "suspended") ? (
               <Button asChild variant="outline">

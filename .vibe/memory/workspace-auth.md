@@ -194,3 +194,9 @@ Staff, customer and applicant sign-in/out must share structured authentication e
 ## Completion and verification — 2026-10-18
 
 AUD-014 implemented for staff, customer and applicant sign-in/out. Shared logout attribution is best effort, revocation still runs after attribution-read errors, and applicant logout now emits success/failure outcomes. Existing real-database portal tests and database-free logout regressions passed. Root integration retains separate AUD-006 changes to customer-parent suspension checking.
+
+### 2026-12-01 — Platform Owner Impersonation Session Isolation & Red Announcement Bar
+- Added `user_sessions.impersonated_by_owner_id` (nullable UUID) in `prisma/tenant/schema.prisma`, populated ONLY by `createImpersonatedUserSession` via `POST /tenant/sso` after atomic single-use consumption (`DELETE ... RETURNING`) and re-verification of the issuing Platform Owner's active status and `platform.tenants.login` privilege.
+- Normal password logins (`createUserSession`) always store `impersonated_by_owner_id = NULL`.
+- `md_platform_session` (`path: /platform`, platform host) and `md_tenant_session` (`path: /tenant`, tenant host) remain strictly isolated; logging out of either panel never revokes or alters the other panel's session.
+- When `area.user.impersonatedByOwnerId` is set, `src/app/(workspace)/tenant/layout.tsx` renders `PlatformImpersonationBanner` — a non-dismissible red announcement bar showing the logged-in-as-tenant message, tenant name, tenant email, and a tenant-only Logout action.

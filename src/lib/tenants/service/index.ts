@@ -52,6 +52,13 @@ export {
   retryProvisioning,
   suspendTenant,
 } from "./lifecycle";
+export {
+  hashTenantLoginToken,
+  type IssueTenantLoginResult,
+  issuePlatformTenantLoginToken,
+  type RedeemTenantLoginResult,
+  redeemPlatformTenantLoginToken,
+} from "./platform-login";
 export { type PreviewResult, type PreviewValues, previewGeneratedValues } from "./preview";
 export {
   type DatabaseState,

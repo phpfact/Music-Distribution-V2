@@ -20,12 +20,15 @@ export type TenantRowPermissions = {
   edit: boolean;
   /** platform.tenants.suspend: the Suspend / Reactivate items. */
   suspend: boolean;
+  /** platform.tenants.login: direct login to the tenant workspace. */
+  login: boolean;
 };
 
 type TenantRowActionsProps = {
   tenantId: string;
   tenantName: string;
   status: TenantStatus;
+  canOpenTenant?: boolean;
   can: TenantRowPermissions;
 };
 
@@ -46,6 +49,7 @@ export function TenantRowActions({
   tenantId,
   tenantName,
   status,
+  canOpenTenant = false,
   can,
 }: TenantRowActionsProps) {
   const [dialog, setDialog] = useState<LifecycleAction | null>(null);
@@ -54,10 +58,25 @@ export function TenantRowActions({
   // The lifecycle item this status offers, if the owner may use it.
   const canSuspend    = can.suspend && status === "active";
   const canReactivate = can.suspend && status === "suspended";
+  const showLogin     = can.login && canOpenTenant;
   const hasMenu       = can.edit || canSuspend || canReactivate;
 
   return (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex items-center justify-end gap-1.5">
+      {showLogin ? (
+        <form method="POST" action={`${TENANTS_PATH}/${tenantId}/login-as`} target="_blank">
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            aria-label={`Login to ${tenantName}`}
+            title={`Open ${tenantName} tenant panel`}
+          >
+            <Icon name="log-in" className="mr-1.5 size-3.5" />
+            Login
+          </Button>
+        </form>
+      ) : null}
       <Button asChild variant="ghost" size="sm" className="text-primary">
         <Link href={detailsHref} aria-label={`View ${tenantName}`}>
           View

@@ -23,6 +23,8 @@ export type AuditAction =
   | "tenant.bucket_assigned"
   | "tenant.bucket_verified"
   | "tenant.bucket_verification_failed"
+  | "tenant.impersonation_started"
+  | "tenant.impersonation_session_created"
   | "appearance.applied"
   | "appearance.reset"
   // Tenant portal (.vibe/memory/customer-registration.md, workspace-appearance.md)

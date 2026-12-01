@@ -94,6 +94,7 @@ export async function clearPlatformTables(db: Client): Promise<void> {
   await db.query("DELETE FROM email_dispatch_logs");
   await db.query("DELETE FROM email_configurations");
   await db.query("DELETE FROM push_provider_configs");
+  await db.query("DELETE FROM platform_tenant_login_tokens");
   await db.query("DELETE FROM platform_owner_sessions");
   await db.query("DELETE FROM platform_owners");
   await db.query("DELETE FROM platform_roles WHERE system_key IS NULL");

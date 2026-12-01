@@ -58,6 +58,8 @@ export type WorkspaceUser = {
   createdAt: Date;
   /** The primary account (tenant administrator / main customer's user). */
   isPrimary: boolean;
+  /** Non-null only when this session was created via Platform Owner -> Tenant Login. */
+  impersonatedByOwnerId: string | null;
   /** The user's role, or null when none is assigned (the session stays valid). */
   role: WorkspaceRole | null;
   /** Customer area only: the customer account this user belongs to (parentId set for a sub-customer). */
@@ -173,6 +175,57 @@ export async function createUserSession(
 }
 
 /**
+ * Description: Start an impersonated tenant-area session for an active primary tenant
+ *   staff user on behalf of an already-verified Platform Owner.
+ * Input: The tenant database, tenant id, target primary staff user id, and Platform Owner id.
+ * Output: The raw session token, or null if the target user is missing, inactive,
+ *   not a primary user, or belongs to a customer.
+ * Use case: Platform Owner -> Tenant Login (/tenant/sso).
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-01
+ * Last modified: 2026-12-01
+ */
+export async function createImpersonatedUserSession(
+  db: TenantDb,
+  tenantId: string,
+  userId: string,
+  platformOwnerId: string,
+): Promise<string | null> {
+  const token     = randomBytes(TOKEN_BYTES).toString("base64url");
+  const tokenHash = hashWorkspaceToken(tenantId, "tenant", token);
+  const created   = await db.$transaction(async (tx) => {
+    const users = await tx.$queryRaw<{ status: string; customerId: string | null; isPrimary: boolean }[]>`
+      SELECT "status"::text AS "status", "customer_id"::text AS "customerId", "is_primary" AS "isPrimary"
+      FROM "users" WHERE "id" = ${userId}::uuid FOR SHARE`;
+    const user = users[0];
+    if (!user || user.status !== "active" || user.customerId !== null || !user.isPrimary) {
+      return false;
+    }
+
+    const now = new Date();
+    await tx.userSession.deleteMany({
+      where: {
+        userId,
+        OR: [{ expiresAt: { lte: now } }, { lastUsedAt: { lte: idleCutoff(now) } }],
+      },
+    });
+    await tx.userSession.create({
+      data: {
+        userId,
+        area: "tenant",
+        tokenHash,
+        impersonatedByOwnerId: platformOwnerId,
+        createdAt: now,
+        lastUsedAt: now,
+        expiresAt: new Date(now.getTime() + WORKSPACE_SESSION_ABSOLUTE_LIFETIME_MS),
+      },
+    });
+    return true;
+  });
+  return created ? token : null;
+}
+
+/**
  * Description: Find the valid session (and its user) a cookie value belongs to.
  * Input: The tenant database, the tenant id, the area, the cookie's token and
  *   `touch` (default true; false for background polls, so they do not extend
@@ -227,6 +280,7 @@ export async function validateUserSession(
     select: {
       id: true,
       lastUsedAt: true,
+      impersonatedByOwnerId: true,
       user: {
         select: {
           id: true,
@@ -296,6 +350,7 @@ export async function validateUserSession(
     email: user.email,
     createdAt: user.createdAt,
     isPrimary: user.isPrimary,
+    impersonatedByOwnerId: area === "tenant" ? session.impersonatedByOwnerId : null,
     role,
     customer: area === "customer" && user.customer ? user.customer : null,
   };

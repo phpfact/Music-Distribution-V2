@@ -5,6 +5,7 @@ import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { AnnouncementBarHost } from "@/components/notifications/announcement-bar-host";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { AuthPageGuard, PermissionSync } from "@/components/shared";
+import { PlatformImpersonationBanner } from "@/components/workspace/impersonation-banner";
 import { WorkspaceThemeRoot } from "@/components/workspace/theme-root";
 import { ThemeSwitch } from "@/components/workspace/theme-switch";
 import { listActiveTenantAnnouncements } from "@/lib/notifications/announcements";
@@ -81,7 +82,18 @@ export default async function TenantLayout({ children }: Readonly<{ children: Re
         logoutAction={tenantLogoutAction}
         sidebarOpen={sidebarCookie !== "false"}
         sidebarCookie={TENANT_SIDEBAR_COOKIE}
-        topBanner={<AnnouncementBarHost initialAnnouncements={announcements} />}
+        topBanner={
+          <>
+            {area.user.impersonatedByOwnerId ? (
+              <PlatformImpersonationBanner
+                tenantName={area.tenant.name}
+                tenantEmail={area.user.email}
+                logoutAction={tenantLogoutAction}
+              />
+            ) : null}
+            <AnnouncementBarHost initialAnnouncements={announcements} />
+          </>
+        }
         headerActions={
           <div className="flex items-center gap-2">
             <NotificationBell
