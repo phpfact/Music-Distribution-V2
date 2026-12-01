@@ -123,6 +123,9 @@ export async function clearTenantTables(db: Client): Promise<void> {
   await db.query("DELETE FROM notifications");
   await db.query("DELETE FROM email_configurations");
   await db.query("DELETE FROM push_provider_configs");
+  await db.query("DELETE FROM coupon_redemptions");
+  await db.query("DELETE FROM subscription_invoices");
+  await db.query("DELETE FROM tenant_subscriptions");
   await db.query("DELETE FROM tenant_buckets");
   await db.query("DELETE FROM tenant_provisioning_steps");
   await db.query("DELETE FROM tenant_provisioning_runs");

@@ -9,6 +9,10 @@ import "server-only";
  */
 import { getControlDb } from "@/lib/db/control";
 import { readSecret } from "@/lib/secrets";
+import {
+  decrementTenantStorageBytes,
+  reserveTenantStorageBytes,
+} from "@/lib/subscriptions/quotas";
 import { UUID_PATTERN } from "@/lib/uuid";
 import { validateTenantObjectKey } from "./rules";
 import {
@@ -126,8 +130,29 @@ export async function uploadTenantObject(
 ): Promise<{ key: string; etag: string | null }> {
   const key = assertValidKey(rawKey);
   const ctx = await resolveTenantStorageContext(tenantId);
-  const { etag } = await putRemoteObject(ctx.bucketName, key, bytes, contentType, ctx.credentials);
-  return { key, etag };
+
+  // Check if an object already exists at this key so overwrites adjust net bytes.
+  let previousSize = 0;
+  try {
+    const existing = await listRemoteObjects(ctx.bucketName, { prefix: key, maxKeys: 10 }, ctx.credentials);
+    previousSize = existing.objects.find((obj) => obj.key === key)?.size ?? 0;
+  } catch {
+    previousSize = 0;
+  }
+
+  // Reserve incoming bytes atomically before sending to object storage.
+  await reserveTenantStorageBytes(tenantId, bytes.byteLength);
+  try {
+    const { etag } = await putRemoteObject(ctx.bucketName, key, bytes, contentType, ctx.credentials);
+    if (previousSize > 0) {
+      await decrementTenantStorageBytes(tenantId, previousSize).catch(() => {});
+    }
+    return { key, etag };
+  } catch (error) {
+    // Roll back reservation so failed or aborted uploads never inflate tracked usage.
+    await decrementTenantStorageBytes(tenantId, bytes.byteLength).catch(() => {});
+    throw error;
+  }
 }
 
 /**
@@ -160,7 +185,17 @@ export async function downloadTenantObject(
 export async function deleteTenantObject(tenantId: string, rawKey: string): Promise<void> {
   const key = assertValidKey(rawKey);
   const ctx = await resolveTenantStorageContext(tenantId);
+  let objectSize = 0;
+  try {
+    const existing = await listRemoteObjects(ctx.bucketName, { prefix: key, maxKeys: 10 }, ctx.credentials);
+    objectSize = existing.objects.find((obj) => obj.key === key)?.size ?? 0;
+  } catch {
+    objectSize = 0;
+  }
   await deleteRemoteObject(ctx.bucketName, key, ctx.credentials);
+  if (objectSize > 0) {
+    await decrementTenantStorageBytes(tenantId, objectSize).catch(() => {});
+  }
 }
 
 /**

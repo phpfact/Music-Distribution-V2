@@ -16,6 +16,7 @@ export const TENANT_USERS_PATH         = "/tenant/users";
 export const TENANT_ROLES_PATH         = "/tenant/roles";
 export const TENANT_CUSTOMERS_PATH     = "/tenant/customers";
 export const TENANT_NOTIFICATIONS_PATH = "/tenant/notifications";
+export const TENANT_SUBSCRIPTION_PATH  = "/tenant/subscription";
 /** The tenant area's sidebar preference cookie (sent only to /tenant). */
 export const TENANT_SIDEBAR_COOKIE = { name: "md_tenant_sidebar", path: "/tenant" } as const;
 
@@ -143,6 +144,9 @@ export function tenantDashboardConfig(
     navMain,
     navGroups,
     navSecondary: [
+      ...(authz.can("tenant.subscription.view")
+        ? [{ title: "Subscription & Billing", href: TENANT_SUBSCRIPTION_PATH, icon: "credit-card" as const }]
+        : []),
       { title: "Notifications", href: TENANT_NOTIFICATIONS_PATH, icon: "bell" },
       { title: "Appearance", href: TENANT_APPEARANCE_PATH, icon: "palette" },
     ],

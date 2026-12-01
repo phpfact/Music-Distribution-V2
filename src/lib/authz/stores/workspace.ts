@@ -19,6 +19,7 @@ import "server-only";
  */
 import type { Prisma } from "@/generated/prisma/tenant/client";
 import type { TenantDb } from "@/lib/db/tenant";
+import { assertCanCreateSubTenant } from "@/lib/subscriptions/quotas";
 import { findIdentityConflicts, lockWorkspaceIdentities, type IdentityConflicts } from "@/lib/workspace/identity";
 import type { WorkspaceRole } from "@/lib/workspace/sessions";
 import type { CustomerAuthzActor, TenantAuthzActor } from "../actor";
@@ -447,6 +448,12 @@ function workspaceTxOps(tx: Prisma.TransactionClient, actor: WorkspaceActor): Au
     async lockIdentities(): Promise<void> {
       // The same advisory lock as sign-up and approval (src/lib/workspace/identity.ts).
       await lockWorkspaceIdentities(tx);
+    },
+
+    async checkSubUserQuota(): Promise<{ ok: true } | { ok: false; error: string }> {
+      if (actor.scope.kind !== "tenant") return { ok: true };
+      const res = await assertCanCreateSubTenant(tx, actor.scope.tenantId);
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
     },
 
     async findIdentityConflicts(identity, excludeUserId): Promise<IdentityConflicts> {

@@ -26,6 +26,7 @@ import {
 } from "@/lib/provisioning";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { createSecret } from "@/lib/secrets";
+import { createInitialSubscriptionInTx } from "@/lib/subscriptions/subscriptions";
 import {
   prepareAutomaticBucket,
   prepareManualBucket,
@@ -640,7 +641,22 @@ export async function createTenant(
   let stage: InsertStage = "other";
   try {
     await getControlDb().$transaction(async (tx) => {
-      const plan = await tx.plan.findFirst({ where: { isDefault: true }, select: { id: true } });
+      const plan = await tx.plan.findFirst({
+        where: { isDefault: true, status: "active" },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          priceMinor: true,
+          currency: true,
+          intervalUnit: true,
+          intervalCount: true,
+          trialDays: true,
+          storageLimitGb: true,
+          maxSubTenants: true,
+          maxCustomers: true,
+        },
+      });
       if (!plan) throw new Error("no default plan is configured");
       const [dbSecretId, storageSecretId] = await Promise.all([
         createSecret(tx, "tenant_database_password", tenant.databasePassword),
@@ -667,6 +683,8 @@ export async function createTenant(
           pendingAdminPasswordHash,
         },
       });
+
+      await createInitialSubscriptionInTx(tx, { tenantId, plan });
 
       stage = "subdomain";
       await tx.tenantDomain.create({

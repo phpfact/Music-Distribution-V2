@@ -19,6 +19,7 @@ import { toUtcDateRangeBounds, type DateRangeBounds, type DateRangeInput } from 
 import { hashPassword, verifyPassword } from "@/lib/platform-auth/password";
 import { describeError } from "@/lib/platform-auth/session";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import { assertCanCreateCustomer } from "@/lib/subscriptions/quotas";
 import { isUuid } from "@/lib/uuid";
 import { lockWorkspaceIdentities } from "./identity";
 import {
@@ -620,6 +621,12 @@ export async function approveRegistration(
       if (!registration) return { ok: false, problem: "not_found", message: REVIEW_MESSAGES.not_found };
       if (registration.status !== "pending") {
         return { ok: false, problem: "already_reviewed", message: REVIEW_MESSAGES.already_reviewed };
+      }
+
+      // Step 2b: enforce customer quota before approving.
+      const quota = await assertCanCreateCustomer(tx, tenantId);
+      if (!quota.ok) {
+        return { ok: false, problem: "unavailable", message: quota.error };
       }
 
       // Step 3: the email and username must still be free.

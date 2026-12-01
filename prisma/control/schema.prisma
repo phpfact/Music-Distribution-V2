@@ -118,17 +118,86 @@ enum PlatformOwnerStatus {
   @@map("platform_owner_status")
 }
 
+enum PlanStatus {
+  active
+  archived
+
+  @@map("plan_status")
+}
+
+enum BillingIntervalUnit {
+  day
+  month
+  year
+
+  @@map("billing_interval_unit")
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  expired
+  canceled
+
+  @@map("subscription_status")
+}
+
+enum SubscriptionInvoiceAction {
+  assign
+  upgrade
+  downgrade
+  renew
+  reactivate
+
+  @@map("subscription_invoice_action")
+}
+
+enum InvoiceStatus {
+  paid
+  void
+
+  @@map("invoice_status")
+}
+
+enum CouponDiscountType {
+  percentage
+  fixed_amount
+
+  @@map("coupon_discount_type")
+}
+
 model Plan {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  code      String   @unique @db.VarChar(50)
-  name      String   @db.VarChar(100)
+  id             String              @id @default(uuid(7)) @db.Uuid
+  code           String              @unique @db.VarChar(50)
+  name           String              @db.VarChar(100)
+  description    String?             @db.VarChar(500)
+  status         PlanStatus          @default(active)
   /// The plan given to newly registered tenants.
-  isDefault Boolean  @default(false) @map("is_default")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  isDefault      Boolean             @default(false) @map("is_default")
+  /// Monetary price stored as integer in smallest currency unit (e.g., cents/paise).
+  priceMinor     Int                 @default(0) @map("price_minor")
+  /// Explicit ISO 4217 uppercase currency code (e.g. USD, INR).
+  currency       String              @default("USD") @db.VarChar(3)
+  intervalUnit   BillingIntervalUnit @default(month) @map("interval_unit")
+  intervalCount  Int                 @default(1) @map("interval_count")
+  trialDays      Int                 @default(0) @map("trial_days")
+  /// Storage quota in GB (null = unlimited). Enforced in exact bytes (1 GB = 1024^3 bytes).
+  storageLimitGb Int?                @map("storage_limit_gb")
+  /// Maximum number of non-primary staff accounts (null = unlimited).
+  maxSubTenants  Int?                @map("max_sub_tenants")
+  /// Maximum number of main customer accounts (null = unlimited).
+  maxCustomers   Int?                @map("max_customers")
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenants Tenant[]
+  tenants       Tenant[]
+  subscriptions TenantSubscription[]
+  invoices      SubscriptionInvoice[]
+  couponPlans   CouponPlan[]
 
+  @@index([status])
+  @@index([isDefault])
   @@map("plans")
 }
 
@@ -180,6 +249,9 @@ model Tenant {
 
   activatedAt DateTime? @map("activated_at") @db.Timestamptz(3)
   suspendedAt DateTime? @map("suspended_at") @db.Timestamptz(3)
+  /// Tracked object storage usage counter in exact bytes (updated atomically on upload/delete + reconciled).
+  storageUsedBytes    BigInt    @default(0) @map("storage_used_bytes")
+  storageReconciledAt DateTime? @map("storage_reconciled_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -190,6 +262,9 @@ model Tenant {
   buckets                  TenantBucket[]
   notificationTargets      NotificationSelectedTenant[]
   notificationRecipients   NotificationRecipient[]
+  subscription             TenantSubscription?
+  invoices                 SubscriptionInvoice[]
+  couponRedemptions        CouponRedemption[]
 
   @@index([status])
   @@index([planId])
@@ -398,6 +473,7 @@ model PlatformOwner {
   retryRequests                NotificationRetryRequest[]     @relation("RetryRequestedBy")
   platformSoftwareInbox        PlatformSoftwareNotification[] @relation("OwnerSoftwareNotifications")
   platformPushSubscriptions    PlatformPushSubscription[]     @relation("OwnerPushSubscriptions")
+  createdCoupons               Coupon[]                       @relation("CouponCreatedBy")
 
   @@index([roleId])
   @@index([createdAt])
@@ -1000,4 +1076,164 @@ model EmailDispatchLog {
   @@index([purpose, createdAt])
   @@index([providerMessageId])
   @@map("email_dispatch_logs")
+}
+
+
+// ---------------------------------------------------------------------------
+// Subscriptions, Plans & Coupon Codes (.vibe/memory/subscription-plans.md, coupon-codes.md)
+
+/// Active/current subscription for each tenant, carrying an immutable snapshot
+/// of the plan's price, billing interval, and quota limits at assignment/change,
+/// plus optional per-tenant enterprise overrides.
+model TenantSubscription {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  tenantId           String              @unique @map("tenant_id") @db.Uuid
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  planId             String              @map("plan_id") @db.Uuid
+  plan               Plan                @relation(fields: [planId], references: [id], onDelete: Restrict)
+  status             SubscriptionStatus
+  startedAt          DateTime            @map("started_at") @db.Timestamptz(3)
+  currentPeriodStart DateTime            @map("current_period_start") @db.Timestamptz(3)
+  currentPeriodEnd   DateTime            @map("current_period_end") @db.Timestamptz(3)
+  canceledAt         DateTime?           @map("canceled_at") @db.Timestamptz(3)
+  suspendedAt        DateTime?           @map("suspended_at") @db.Timestamptz(3)
+  statusReason       String?             @map("status_reason") @db.VarChar(500)
+  autoRenew          Boolean             @default(true) @map("auto_renew")
+
+  // Plan snapshot (never mutated retroactively when the plan template is edited).
+  planCodeSnapshot       String              @map("plan_code_snapshot") @db.VarChar(50)
+  planNameSnapshot       String              @map("plan_name_snapshot") @db.VarChar(100)
+  priceMinorSnapshot     Int                 @map("price_minor_snapshot")
+  currencySnapshot       String              @map("currency_snapshot") @db.VarChar(3)
+  intervalUnitSnapshot   BillingIntervalUnit @map("interval_unit_snapshot")
+  intervalCountSnapshot  Int                 @map("interval_count_snapshot")
+  storageLimitGbSnapshot Int?                @map("storage_limit_gb_snapshot")
+  maxSubTenantsSnapshot  Int?                @map("max_sub_tenants_snapshot")
+  maxCustomersSnapshot   Int?                @map("max_customers_snapshot")
+
+  // Optional per-tenant enterprise overrides.
+  storageLimitGbOverride      Int?     @map("storage_limit_gb_override")
+  overrideStorageUnlimited    Boolean  @default(false) @map("override_storage_unlimited")
+  maxSubTenantsOverride       Int?     @map("max_sub_tenants_override")
+  overrideSubTenantsUnlimited Boolean  @default(false) @map("override_sub_tenants_unlimited")
+  maxCustomersOverride        Int?     @map("max_customers_override")
+  overrideCustomersUnlimited  Boolean  @default(false) @map("override_customers_unlimited")
+  overrideNotes               String?  @map("override_notes") @db.VarChar(500)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  invoices          SubscriptionInvoice[]
+  couponRedemptions CouponRedemption[]
+
+  @@index([status])
+  @@index([currentPeriodEnd])
+  @@index([status, currentPeriodEnd])
+  @@index([planId])
+  @@map("tenant_subscriptions")
+}
+
+/// Immutable billing / settlement record for subscription assignments, upgrades,
+/// downgrades, renewals, and reactivations (including zero-value 100% coupon settlements).
+model SubscriptionInvoice {
+  id                 String                    @id @default(uuid(7)) @db.Uuid
+  tenantId           String                    @map("tenant_id") @db.Uuid
+  tenant             Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  subscriptionId     String                    @map("subscription_id") @db.Uuid
+  subscription       TenantSubscription        @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  planId             String                    @map("plan_id") @db.Uuid
+  plan               Plan                      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  action             SubscriptionInvoiceAction
+  planCodeSnapshot   String                    @map("plan_code_snapshot") @db.VarChar(50)
+  planNameSnapshot   String                    @map("plan_name_snapshot") @db.VarChar(100)
+  currency           String                    @db.VarChar(3)
+  subtotalMinor      Int                       @map("subtotal_minor")
+  discountMinor      Int                       @default(0) @map("discount_minor")
+  totalMinor         Int                       @map("total_minor")
+  couponId           String?                   @map("coupon_id") @db.Uuid
+  coupon             Coupon?                   @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  couponCodeSnapshot String?                   @map("coupon_code_snapshot") @db.VarChar(64)
+  periodStart        DateTime                  @map("period_start") @db.Timestamptz(3)
+  periodEnd          DateTime                  @map("period_end") @db.Timestamptz(3)
+  status             InvoiceStatus             @default(paid)
+  issuedByActorType  AuditActorType            @map("issued_by_actor_type")
+  issuedByActorId    String?                   @map("issued_by_actor_id") @db.VarChar(100)
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  couponRedemptions CouponRedemption[]
+
+  @@index([tenantId, createdAt])
+  @@index([subscriptionId, createdAt])
+  @@index([couponId])
+  @@map("subscription_invoices")
+}
+
+model Coupon {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  /// Normalized trimmed uppercase code (CHECK in migration).
+  code               String             @unique @db.VarChar(64)
+  description        String?            @db.VarChar(500)
+  discountType       CouponDiscountType @map("discount_type")
+  /// Percentage (1-100) or smallest currency unit for fixed_amount.
+  discountValue      Int                @map("discount_value")
+  /// Optional currency requirement for fixed-amount coupons (ISO 4217 uppercase).
+  currency           String?            @db.VarChar(3)
+  isActive           Boolean            @default(true) @map("is_active")
+  validFrom          DateTime?          @map("valid_from") @db.Timestamptz(3)
+  validUntil         DateTime?          @map("valid_until") @db.Timestamptz(3)
+  maxRedemptions     Int?               @map("max_redemptions")
+  redemptionCount    Int                @default(0) @map("redemption_count")
+  perTenantLimit     Int?               @default(1) @map("per_tenant_limit")
+  minPlanAmountMinor Int?               @map("min_plan_amount_minor")
+  appliesToAllPlans  Boolean            @default(true) @map("applies_to_all_plans")
+  createdById        String?            @map("created_by_id") @db.Uuid
+  createdBy          PlatformOwner?     @relation("CouponCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  applicablePlans CouponPlan[]
+  redemptions     CouponRedemption[]
+  invoices        SubscriptionInvoice[]
+
+  @@index([isActive])
+  @@index([validFrom, validUntil])
+  @@map("coupons")
+}
+
+model CouponPlan {
+  couponId String @map("coupon_id") @db.Uuid
+  coupon   Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  planId   String @map("plan_id") @db.Uuid
+  plan     Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@id([couponId, planId])
+  @@index([planId])
+  @@map("coupon_plans")
+}
+
+/// Immutable coupon usage record linking coupon, tenant, subscription, invoice,
+/// applied discount, and timestamp.
+model CouponRedemption {
+  id                    String               @id @default(uuid(7)) @db.Uuid
+  couponId              String               @map("coupon_id") @db.Uuid
+  coupon                Coupon               @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  tenantId              String               @map("tenant_id") @db.Uuid
+  tenant                Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  subscriptionId        String               @map("subscription_id") @db.Uuid
+  subscription          TenantSubscription   @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  invoiceId             String?              @map("invoice_id") @db.Uuid
+  invoice               SubscriptionInvoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  couponCodeSnapshot    String               @map("coupon_code_snapshot") @db.VarChar(64)
+  discountTypeSnapshot  CouponDiscountType   @map("discount_type_snapshot")
+  discountValueSnapshot Int                  @map("discount_value_snapshot")
+  originalAmountMinor   Int                  @map("original_amount_minor")
+  discountAppliedMinor  Int                  @map("discount_applied_minor")
+  finalAmountMinor      Int                  @map("final_amount_minor")
+  currency              String               @db.VarChar(3)
+  redeemedAt            DateTime             @default(now()) @map("redeemed_at") @db.Timestamptz(3)
+
+  @@index([couponId, tenantId])
+  @@index([tenantId, redeemedAt])
+  @@index([couponId, redeemedAt])
+  @@map("coupon_redemptions")
 }

@@ -35,7 +35,7 @@ describe("the platform navigation", () => {
 
   it("offers dashboard, tenant management, roles, sub-platform owners, notifications and settings; other modules remain planned", () => {
     const available = PLATFORM_NAV_ITEMS.filter((item) => item.status === "available");
-    expect(available.map((item) => item.id)).toEqual(["dashboard", "tenants", "roles", "users", "notifications", "settings"]);
+    expect(available.map((item) => item.id)).toEqual(["dashboard", "tenants", "roles", "users", "notifications", "subscriptions", "settings"]);
   });
 
   it("gates each managed module by its privilege (role-privilege-management.md, Navigation)", () => {
@@ -43,8 +43,8 @@ describe("the platform navigation", () => {
     expect(getNavItem("roles").permission).toBe("platform.roles.view");
     expect(getNavItem("users").permission).toBe("platform.users.view");
     expect(getNavItem("notifications").permission).toBe("platform.notifications.view");
+    expect(getNavItem("subscriptions").permission).toBe("platform.subscriptions.view");
     expect(getNavItem("dashboard").permission).toBeUndefined();
-    expect(getNavItem("subscriptions").permission).toBeUndefined();
     expect(getNavItem("settings").children?.map((child) => [child.href, child.permission])).toEqual([
       ["/platform/settings/appearance", undefined],
       ["/platform/settings/modules", "platform.modules.manage"],
@@ -59,19 +59,19 @@ describe("filterNavSections", () => {
 
   it("shows only ungated items without privileges", () => {
     expect(filterNavSections([]).map((section) => section.id)).toEqual([
-      "overview", "platform-management", "system",
+      "overview", "system",
     ]);
-    expect(ids([])).toEqual(["dashboard", "subscriptions", "settings", "support"]);
+    expect(ids([])).toEqual(["dashboard", "settings", "support"]);
     const settings = filterNavSections([]).flatMap((section) => section.items).find((item) => item.id === "settings");
     expect(settings?.children?.map((child) => child.label)).toEqual(["Appearance"]);
   });
 
   it("adds each gated item and child only with its privilege", () => {
     expect(filterNavSections(["platform.tenants.view"]).map((section) => section.id)).toEqual([
-      "overview", "tenant-management", "platform-management", "system",
+      "overview", "tenant-management", "system",
     ]);
-    expect(ids(["platform.tenants.view"])).toEqual(["dashboard", "tenants", "subscriptions", "settings", "support"]);
-    expect(ids(["platform.roles.view", "platform.users.view", "platform.notifications.view"])).toEqual([
+    expect(ids(["platform.tenants.view"])).toEqual(["dashboard", "tenants", "settings", "support"]);
+    expect(ids(["platform.roles.view", "platform.users.view", "platform.notifications.view", "platform.subscriptions.view"])).toEqual([
       "dashboard", "roles", "users", "notifications", "subscriptions", "settings", "support",
     ]);
     const settings = filterNavSections(["platform.modules.manage", "platform.notifications.settings"])
