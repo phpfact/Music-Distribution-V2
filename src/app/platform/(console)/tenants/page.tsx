@@ -104,6 +104,7 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
   const can: TenantRowPermissions = {
     edit: access.can("platform.tenants.edit"),
     suspend: access.can("platform.tenants.suspend"),
+    login: access.can("platform.tenants.login"),
   };
   const canCreate = access.can("platform.tenants.create");
   const params    = await searchParams;
@@ -597,6 +598,11 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
                   tenantId={row.id}
                   tenantName={row.name}
                   status={row.status}
+                  canOpenTenant={
+                    row.status === "active" &&
+                    row.databaseState === "ready" &&
+                    row.subdomainHost !== null
+                  }
                   can={can}
                 />
               </TableCell>
@@ -669,6 +675,11 @@ function TenantCard({ row, can }: { row: TenantListRow; can: TenantRowPermission
             tenantId={row.id}
             tenantName={row.name}
             status={row.status}
+            canOpenTenant={
+              row.status === "active" &&
+              row.databaseState === "ready" &&
+              row.subdomainHost !== null
+            }
             can={can}
           />
         </div>

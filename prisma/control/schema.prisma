@@ -265,6 +265,7 @@ model Tenant {
   subscription             TenantSubscription?
   invoices                 SubscriptionInvoice[]
   couponRedemptions        CouponRedemption[]
+  tenantLoginTokens        PlatformTenantLoginToken[]
 
   @@index([status])
   @@index([planId])
@@ -474,6 +475,7 @@ model PlatformOwner {
   platformSoftwareInbox        PlatformSoftwareNotification[] @relation("OwnerSoftwareNotifications")
   platformPushSubscriptions    PlatformPushSubscription[]     @relation("OwnerPushSubscriptions")
   createdCoupons               Coupon[]                       @relation("CouponCreatedBy")
+  tenantLoginTokens            PlatformTenantLoginToken[]
 
   @@index([roleId])
   @@index([createdAt])
@@ -1236,4 +1238,24 @@ model CouponRedemption {
   @@index([tenantId, redeemedAt])
   @@index([couponId, redeemedAt])
   @@map("coupon_redemptions")
+}
+
+/// Single-use, short-lived, host-bound handoff token issued by an authorized
+/// Platform Owner to sign into a tenant's workspace without entering credentials.
+model PlatformTenantLoginToken {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  tokenHash       String        @unique @map("token_hash") @db.Char(64)
+  tenantId        String        @map("tenant_id") @db.Uuid
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  targetHost      String        @map("target_host") @db.VarChar(255)
+  targetUserId    String        @map("target_user_id") @db.Uuid
+  platformOwnerId String        @map("platform_owner_id") @db.Uuid
+  platformOwner   PlatformOwner @relation(fields: [platformOwnerId], references: [id], onDelete: Cascade)
+  expiresAt       DateTime      @map("expires_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@index([tenantId])
+  @@index([platformOwnerId])
+  @@map("platform_tenant_login_tokens")
 }

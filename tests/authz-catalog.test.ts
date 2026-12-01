@@ -66,6 +66,7 @@ describe("catalog structure", () => {
       "platform.tenants.provision",
       "platform.tenants.credentials",
       "platform.tenants.storage",
+      "platform.tenants.login",
       "platform.tenant_registrations.view",
       "platform.tenant_registrations.review",
       "platform.tenant_registrations.suspend",

@@ -465,3 +465,8 @@ CLAUDE.md, and explicitly asked for a secondary menu in Tenant Management.
 - Preserved `DateRangeFilter` (`loadTenantSummary(dateRange)`) and clickable
   `CountDetails` popups (`tenantSummaryDetails(..., dateRange)`), passing active
   `from`/`to` bounds into `listTenantCountRecords` for summary figures as well.
+
+### 2026-12-01 — Platform Owner -> Tenant Login Access
+- Added `platform.tenants.login` privilege (gated under `platform.tenants`) and `Login` / `Login as Tenant` POST button on `/platform/tenants` and `/platform/tenants/[id]`.
+- Clicking Login submits `POST /platform/tenants/[id]/login-as` in a new tab (`target="_blank"`), validates `md_platform_session`, CSRF origin, `platform.tenants.login`, rate limit (`20/min`), and active/ready tenant state, then issues a 60-second, single-use, host-bound `PlatformTenantLoginToken` (stored as `SHA-256(<tenantId>:<targetHost>:<token>)` in `platform_tenant_login_tokens`) and auto-submits via POST to `<tenantHost>/tenant/sso` so the token never appears in URLs.
+- Audited via `tenant.impersonation_started` and `tenant.impersonation_session_created`.
