@@ -21,7 +21,10 @@ import type {
   HealthStatus,
   MasterPasswordResetInput,
   MasterPasswordResetResult,
+  ServiceHealthStatus,
   TenantHealthCheckResult,
+  TenantHealthService,
+  TenantServiceHealthResult,
   UpdateTenantField,
   UpdateTenantFieldErrors,
 } from "@/lib/tenants/service";
@@ -33,6 +36,9 @@ export type {
   DatabaseCheck,
   HealthStatus,
   PreviewValues,
+  ServiceHealthStatus,
+  TenantHealthService,
+  TenantServiceHealthResult,
 };
 
 /**

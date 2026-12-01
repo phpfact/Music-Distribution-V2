@@ -63,3 +63,21 @@ describe("/platform/tenants/<id>/edit", () => {
     }
   });
 });
+
+describe("POST /platform/tenants/<id>/health", () => {
+  it.each(NO_SESSIONS)("with %s: 401 without revealing tenant state", async (_name, session) => {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (session !== undefined) headers.set("Cookie", `${SESSION_COOKIE}=${session}`);
+    for (const id of [randomUUID(), "not-a-uuid"]) {
+      const response = await fetch(`${BASE_URL}/platform/tenants/${id}/health`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ service: "database" }),
+        redirect: "manual",
+        signal: AbortSignal.timeout(25_000),
+      });
+      expect(response.status).toBe(401);
+      await response.body?.cancel();
+    }
+  });
+});

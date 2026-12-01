@@ -42,9 +42,18 @@ export {
 } from "./domains";
 export {
   checkTenantDatabaseHealth,
+  checkTenantLiveDomainHealth,
+  checkTenantServiceHealth,
   checkTenantStorageHealth,
+  checkTenantTestingDomainHealth,
+  type DomainHealthDeps,
+  type DomainHttpProbeOutcome,
   type HealthStatus,
+  type ServiceHealthStatus,
   type TenantHealthCheckResult,
+  type TenantHealthService,
+  type TenantServiceHealthProbeResult,
+  type TenantServiceHealthResult,
 } from "./health";
 export {
   type LifecycleResult,
