@@ -18,7 +18,10 @@ import {
 } from "@/lib/storage/s3-client";
 import {
   checkTenantDatabaseHealth,
+  checkTenantLiveDomainHealth,
+  checkTenantServiceHealth,
   checkTenantStorageHealth,
+  checkTenantTestingDomainHealth,
   reactivateTenant,
   suspendTenant,
   type TenantActor,
@@ -242,5 +245,163 @@ describe("checkTenantDatabaseHealth & checkTenantStorageHealth", () => {
       expect(json).not.toContain(secret);
       expect(log).not.toContain(secret);
     }
+  });
+});
+
+describe("checkTenantTestingDomainHealth & checkTenantLiveDomainHealth", () => {
+  it("returns not_found for unknown or malformed tenant ids", async () => {
+    for (const bad of ["not-a-uuid", randomUUID()]) {
+      expect(await checkTenantTestingDomainHealth(bad)).toMatchObject({ ok: false, reason: "not_found" });
+      expect(await checkTenantLiveDomainHealth(bad)).toMatchObject({ ok: false, reason: "not_found" });
+      expect(await checkTenantServiceHealth(bad, "testing_domain")).toMatchObject({ ok: false, reason: "not_found" });
+    }
+  });
+
+  it("evaluates testing domain health across active, pending, missing, and failing probes", SLOW, async () => {
+    const tenant = await createProvisionedTenant("hlthdom", actor());
+    secrets.add(tenant.adminPassword);
+
+    // Healthy when active subdomain responds 200.
+    const okRes = await checkTenantTestingDomainHealth(tenant.id, {
+      httpProbe: async () => ({ ok: true, statusCode: 200, protocol: "http" }),
+    });
+    expect(okRes).toMatchObject({
+      ok: true,
+      status: "healthy",
+      latencyMs: expect.any(Number),
+      message: expect.stringMatching(/HTTP 200/i),
+    });
+
+    // Unhealthy when HTTP returns 500 or times out.
+    const errRes = await checkTenantTestingDomainHealth(tenant.id, {
+      httpProbe: async () => ({ ok: true, statusCode: 500, protocol: "http" }),
+    });
+    expect(errRes).toMatchObject({
+      ok: true,
+      status: "unhealthy",
+      message: expect.stringMatching(/HTTP 500/i),
+    });
+
+    const timeoutRes = await checkTenantTestingDomainHealth(tenant.id, {
+      httpProbe: async () => ({ ok: false, reason: "timeout", message: "The testing domain request timed out." }),
+    });
+    expect(timeoutRes).toMatchObject({
+      ok: true,
+      status: "unhealthy",
+      message: expect.stringMatching(/timed out/i),
+    });
+
+    // Pending subdomain responds 200 -> unknown (awaiting verification).
+    await db.query("UPDATE tenant_domains SET status = 'pending' WHERE tenant_id = $1 AND type = 'subdomain'", [
+      tenant.id,
+    ]);
+    const pendingRes = await checkTenantTestingDomainHealth(tenant.id, {
+      httpProbe: async () => ({ ok: true, statusCode: 200, protocol: "http" }),
+    });
+    expect(pendingRes).toMatchObject({
+      ok: true,
+      status: "unknown",
+      message: expect.stringMatching(/awaiting setup verification/i),
+    });
+
+    // Missing subdomain row -> unhealthy.
+    await db.query("DELETE FROM tenant_domains WHERE tenant_id = $1 AND type = 'subdomain'", [tenant.id]);
+    const missingRes = await checkTenantTestingDomainHealth(tenant.id);
+    expect(missingRes).toMatchObject({
+      ok: true,
+      status: "unhealthy",
+      latencyMs: null,
+    });
+  });
+
+  it("evaluates live domain health for unconfigured, DNS-failing, TLS-failing, pending, and active domains", SLOW, async () => {
+    const tenant = await createProvisionedTenant("hlthlive", actor());
+    secrets.add(tenant.adminPassword);
+
+    // No custom domain configured -> unknown (not configured).
+    const unconfigured = await checkTenantLiveDomainHealth(tenant.id);
+    expect(unconfigured).toMatchObject({
+      ok: true,
+      status: "unknown",
+      latencyMs: null,
+      message: expect.stringMatching(/No live domain is configured/i),
+    });
+
+    // Insert an active custom domain.
+    await db.query(
+      `INSERT INTO tenant_domains (id, tenant_id, type, hostname, status)
+       VALUES ($1, $2, 'custom', $3, 'active')`,
+      [randomUUID(), tenant.id, `live-${randomLabel(5)}.example.com`],
+    );
+
+    const healthyLive = await checkTenantLiveDomainHealth(tenant.id, {
+      dnsResolver: { lookup: async () => ["93.184.216.34"], resolveTxt: async () => [] },
+      httpProbe: async () => ({ ok: true, statusCode: 200, protocol: "https" }),
+    });
+    expect(healthyLive).toMatchObject({
+      ok: true,
+      status: "healthy",
+      latencyMs: expect.any(Number),
+      message: expect.stringMatching(/HTTP 200/i),
+    });
+
+    // DNS failure -> unhealthy.
+    const dnsFail = await checkTenantLiveDomainHealth(tenant.id, {
+      dnsResolver: {
+        lookup: async () => {
+          const err = new Error("ENOTFOUND") as Error & { code?: string };
+          err.code = "ENOTFOUND";
+          throw err;
+        },
+        resolveTxt: async () => [],
+      },
+    });
+    expect(dnsFail).toMatchObject({
+      ok: true,
+      status: "unhealthy",
+      message: expect.stringMatching(/could not be resolved/i),
+    });
+
+    // SSRF guard: cloud metadata IP 169.254.169.254 is blocked without making an external HTTP call.
+    const metadataBlocked = await checkTenantLiveDomainHealth(tenant.id, {
+      dnsResolver: { lookup: async () => ["169.254.169.254"], resolveTxt: async () => [] },
+    });
+    expect(metadataBlocked).toMatchObject({
+      ok: true,
+      status: "unhealthy",
+      message: expect.stringMatching(/unsupported or restricted IP/i),
+    });
+
+    // TLS failure -> unhealthy.
+    const tlsFail = await checkTenantLiveDomainHealth(tenant.id, {
+      dnsResolver: { lookup: async () => ["93.184.216.34"], resolveTxt: async () => [] },
+      httpProbe: async () => ({ ok: false, reason: "tls", message: "TLS/SSL certificate verification failed." }),
+    });
+    expect(tlsFail).toMatchObject({
+      ok: true,
+      status: "unhealthy",
+      message: expect.stringMatching(/TLS\/SSL/i),
+    });
+
+    // Pending custom domain returning 404 -> unhealthy with verification hint.
+    await db.query("UPDATE tenant_domains SET status = 'pending' WHERE tenant_id = $1 AND type = 'custom'", [
+      tenant.id,
+    ]);
+    const pending404 = await checkTenantLiveDomainHealth(tenant.id, {
+      dnsResolver: { lookup: async () => ["93.184.216.34"], resolveTxt: async () => [] },
+      httpProbe: async () => ({ ok: true, statusCode: 404, protocol: "https" }),
+    });
+    expect(pending404).toMatchObject({
+      ok: true,
+      status: "unhealthy",
+      message: expect.stringMatching(/HTTP 404.*verification/i),
+    });
+
+    // Dispatcher tags the requested service accurately.
+    const dispatched = await checkTenantServiceHealth(tenant.id, "live_domain", {
+      dnsResolver: { lookup: async () => ["93.184.216.34"], resolveTxt: async () => [] },
+      httpProbe: async () => ({ ok: true, statusCode: 200, protocol: "https" }),
+    });
+    expect(dispatched).toMatchObject({ ok: true, service: "live_domain", status: "unknown" });
   });
 });

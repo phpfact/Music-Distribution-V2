@@ -58,6 +58,7 @@ import {
   TenantFlashNotice,
   TenantFlashProvider,
 } from "./_components/tenant-flash";
+import { TenantHealthCell } from "./_components/tenant-health-cell";
 import { TenantToolbar } from "./_components/tenant-toolbar";
 import { formatDate } from "./format";
 import {
@@ -517,23 +518,28 @@ function CreatedCell({ row }: { row: TenantListRow }) {
   );
 }
 
-const TH = "px-5 py-3.5 text-[11px] font-semibold tracking-wide";
-const TD = "px-5 py-4 align-middle whitespace-normal";
+const TH = "px-4 py-3.5 text-[11px] font-semibold tracking-wide";
+const TD = "px-4 py-4 align-middle whitespace-normal";
 
 /**
  * Description: Render the directory as a table (xl and up).
  * Input: The rows of the page and the owner's row permissions (edit, suspend).
- * Output: Tenant, Contact (masked), Domain, Database, Status and Actions columns.
- *   Below xl the six columns would only fit by scrolling sideways, so cards are used.
+ * Output: Tenant, Contact (masked), Domain, Database, Status, Health and Actions columns.
+ *   Below xl the seven columns would only fit by scrolling sideways, so cards are used.
  * Use case: TenantResults.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-16
+ * Last modified: 2026-12-01
  */
 function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermissions }) {
   return (
-    <div className="hidden overflow-x-auto xl:block">
-      <Table className="w-full min-w-[58rem] text-left text-xs">
+    <div
+      tabIndex={0}
+      role="region"
+      aria-label="Tenants table"
+      className="hidden overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:block"
+    >
+      <Table className="w-full min-w-[66rem] text-left text-xs">
         <TableCaption className="sr-only">Tenants, newest first</TableCaption>
         <TableHeader className="border-y border-line bg-surface-2/60 text-fg-muted">
           <TableRow>
@@ -552,6 +558,9 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
             <TableHead scope="col" className={TH}>
               Status
             </TableHead>
+            <TableHead scope="col" className={TH}>
+              Health
+            </TableHead>
             <TableHead scope="col" className={`${TH} text-right`}>
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -563,7 +572,7 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
               key={row.id}
               className="transition-colors motion-reduce:transition-none hover:bg-surface-hover/60"
             >
-              <TableCell className={`${TD} max-w-56`}>
+              <TableCell className={`${TD} max-w-52`}>
                 <div className="flex items-center gap-3">
                   <Avatar name={row.name} src={avatarSrc(row)} size="sm" />
                   {/* Name and creation date; the admin username is a credential and is not listed. */}
@@ -580,11 +589,11 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
                   </div>
                 </div>
               </TableCell>
-              <TableCell className={`${TD} max-w-64`}>
+              <TableCell className={`${TD} max-w-60`}>
                 {/* Contact details are sensitive: masked until the eye button is used. */}
                 <ContactCell row={row} />
               </TableCell>
-              <TableCell className={`${TD} max-w-72`}>
+              <TableCell className={`${TD} max-w-64`}>
                 <DomainCell row={row} />
               </TableCell>
               <TableCell className={TD}>
@@ -592,6 +601,15 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
               </TableCell>
               <TableCell className={TD}>
                 <TenantStatusCell row={row} />
+              </TableCell>
+              <TableCell className={TD}>
+                <TenantHealthCell
+                  tenantId={row.id}
+                  tenantName={row.name}
+                  testingDomainHost={row.subdomainHost}
+                  liveDomainHost={row.customDomain?.host ?? null}
+                  liveDomainStatus={row.customDomain?.status ?? null}
+                />
               </TableCell>
               <TableCell className={`${TD} text-right`}>
                 <TenantRowActions
@@ -664,6 +682,17 @@ function TenantCard({ row, can }: { row: TenantListRow; can: TenantRowPermission
           <dt className="text-fg-muted">Database</dt>
           <dd className="min-w-0">
             <DatabaseCell row={row} />
+          </dd>
+          <dt className="text-fg-muted">Health</dt>
+          <dd className="min-w-0">
+            <TenantHealthCell
+              tenantId={row.id}
+              tenantName={row.name}
+              testingDomainHost={row.subdomainHost}
+              liveDomainHost={row.customDomain?.host ?? null}
+              liveDomainStatus={row.customDomain?.status ?? null}
+              showInlineStatus
+            />
           </dd>
           <dt className="text-fg-muted">Created</dt>
           <dd className="min-w-0 text-fg">
