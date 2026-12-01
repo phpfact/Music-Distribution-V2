@@ -4,6 +4,8 @@
  * `src/lib/storage/buckets.ts`).
  */
 import { randomBytes, randomUUID } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -403,5 +405,40 @@ describe("checkTenantTestingDomainHealth & checkTenantLiveDomainHealth", () => {
       httpProbe: async () => ({ ok: true, statusCode: 200, protocol: "https" }),
     });
     expect(dispatched).toMatchObject({ ok: true, service: "live_domain", status: "unknown" });
+  });
+
+  it("performs real loopback HTTP probes against a live HTTP server for testing domains", SLOW, async () => {
+    const tenant = await createProvisionedTenant("hlthreal", actor());
+    secrets.add(tenant.adminPassword);
+
+    let nextStatus = 200;
+    let seenHost   = "";
+    const server = http.createServer((req, res) => {
+      seenHost = req.headers.host ?? "";
+      res.statusCode = nextStatus;
+      res.end("ok");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+
+    try {
+      const okRes = await checkTenantTestingDomainHealth(tenant.id, { localPort: port });
+      expect(okRes).toMatchObject({ ok: true, status: "healthy", latencyMs: expect.any(Number) });
+      expect(seenHost).toContain(".localhost:");
+
+      nextStatus = 503;
+      const failRes = await checkTenantTestingDomainHealth(tenant.id, { localPort: port });
+      expect(failRes).toMatchObject({
+        ok: true,
+        status: "unhealthy",
+        message: expect.stringMatching(/HTTP 503/i),
+      });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+
+    // Port closed -> unreachable -> unhealthy.
+    const downRes = await checkTenantTestingDomainHealth(tenant.id, { localPort: port });
+    expect(downRes).toMatchObject({ ok: true, status: "unhealthy" });
   });
 });
