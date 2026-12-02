@@ -164,7 +164,7 @@ export type SubUserFormState =
   | { status: "idle" }
   | {
       status: "error";
-      fieldErrors: Partial<Record<SubUserFieldName, string>>;
+      fieldErrors: Partial<Record<SubUserFieldName | "phone", string>>;
       formMessage?: string;
     };
 

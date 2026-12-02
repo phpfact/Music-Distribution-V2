@@ -37,7 +37,7 @@ export type SubUserFields = {
 };
 
 export type SubUserFieldName   = keyof SubUserFields;
-export type SubUserFieldErrors = Partial<Record<SubUserFieldName, string>>;
+export type SubUserFieldErrors = Partial<Record<SubUserFieldName | "phone", string>>;
 
 /** The page order of the fields (the first invalid one gets the focus). */
 export const SUB_USER_FIELD_ORDER: readonly SubUserFieldName[] = [

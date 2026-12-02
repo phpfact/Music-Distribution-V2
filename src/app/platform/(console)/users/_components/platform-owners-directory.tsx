@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { EmptyState, Notice, SensitiveValue } from "@/components/shared";
+import { EmptyState, Notice } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -35,7 +35,7 @@ import {
 import { DirectoryPaging } from "@/components/rbac/directory-parts";
 import { formatRbacDate } from "@/components/rbac/format";
 import { hasRbacFilters, rbacListHref, type RbacListQuery } from "@/components/rbac/list-href";
-import { MasterBadge, PrimaryBadge, SelfBadge, UserStatusBadge } from "@/components/rbac/role-badges";
+import { MasterBadge, PrimaryBadge, SelfBadge } from "@/components/rbac/role-badges";
 import type { PageView, RoleOptionView, SubUserRowView, UserStatusChange } from "@/components/rbac/types";
 import { PlatformOwnerDetailsDialog } from "./platform-owner-details-dialog";
 import { ChangeRoleDialog, DeletePlatformOwnerDialog, ResetPasswordDialog } from "./platform-owner-quick-dialogs";
@@ -194,13 +194,11 @@ export function PlatformOwnersDirectory({
               <TableHeader>
                 <TableRow>
                   <TableHead className="min-w-[200px]">Owner Name</TableHead>
-                  <TableHead className="min-w-[180px]">Email Address</TableHead>
+                  <TableHead className="min-w-[200px]">Email Address</TableHead>
                   <TableHead className="min-w-[150px]">Mobile Number</TableHead>
                   <TableHead className="min-w-[160px]">Assigned Role</TableHead>
-                  <TableHead className="min-w-[100px]">Status</TableHead>
-                  <TableHead className="min-w-[130px]">Created Date</TableHead>
                   <TableHead className="min-w-[140px]">Last Login</TableHead>
-                  <TableHead className="text-right min-w-[100px]">Actions</TableHead>
+                  <TableHead className="text-right min-w-[150px]">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -217,22 +215,14 @@ export function PlatformOwnersDirectory({
                         <OwnerName row={row} />
                       </TableCell>
 
-                      {/* 2. Email Address */}
-                      <TableCell>
-                        {row.email ? (
-                          <SensitiveValue value={row.email} noun="email" monospace={false} />
-                        ) : (
-                          <NoValue />
-                        )}
+                      {/* 2. Email Address (complete unmasked display) */}
+                      <TableCell className="text-sm text-foreground break-all">
+                        {row.email ? row.email : <NoValue />}
                       </TableCell>
 
-                      {/* 3. Mobile Number */}
-                      <TableCell>
-                        {row.phone ? (
-                          <SensitiveValue value={row.phone} noun="mobile" monospace={false} />
-                        ) : (
-                          <NoValue />
-                        )}
+                      {/* 3. Mobile Number (complete unmasked display) */}
+                      <TableCell className="whitespace-nowrap font-mono text-sm text-foreground">
+                        {row.phone ? row.phone : <NoValue />}
                       </TableCell>
 
                       {/* 4. Assigned Role */}
@@ -240,33 +230,29 @@ export function PlatformOwnersDirectory({
                         <RoleBadge row={row} />
                       </TableCell>
 
-                      {/* 5. Account Status */}
-                      <TableCell>
-                        <UserStatusBadge status={row.status} />
-                      </TableCell>
-
-                      {/* 6. Created Date */}
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                        {formatRbacDate(row.createdAt)}
-                      </TableCell>
-
-                      {/* 7. Last Login */}
+                      {/* 5. Last Login */}
                       <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                         {row.lastLoginAt ? formatRbacDate(row.lastLoginAt) : <span className="text-muted-foreground italic">Never</span>}
                       </TableCell>
 
-                      {/* 8. Actions */}
+                      {/* 6. Actions */}
                       <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-primary hover:text-primary"
-                            onClick={() => setViewingUserId(row.id)}
-                          >
-                            <EyeIcon className="size-3.5 mr-1" aria-hidden="true" />
-                            View
-                          </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {canEdit ? (
+                            <Button asChild variant="outline" size="sm">
+                              <Link href={`${basePath}/${row.id}/edit`}>
+                                <PencilIcon className="mr-1.5 size-3.5" aria-hidden="true" />
+                                Edit
+                              </Link>
+                            </Button>
+                          ) : row.isSelf ? (
+                            <Button asChild variant="outline" size="sm">
+                              <Link href="/platform/settings/security">
+                                <ShieldCheckIcon className="mr-1.5 size-3.5" aria-hidden="true" />
+                                Edit 2FA
+                              </Link>
+                            </Button>
+                          ) : null}
 
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -355,29 +341,20 @@ export function PlatformOwnersDirectory({
                 <li key={row.id} className="flex flex-col gap-3 rounded-lg border border-border bg-surface-2/30 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <OwnerName row={row} />
-                    <UserStatusBadge status={row.status} />
                   </div>
 
                   <dl className="grid gap-2 text-sm sm:grid-cols-2">
                     <div className="flex flex-col gap-0.5">
-                      <dt className="text-xs text-muted-foreground">Email</dt>
-                      <dd>
-                        {row.email ? (
-                          <SensitiveValue value={row.email} noun="email" monospace={false} />
-                        ) : (
-                          <NoValue />
-                        )}
+                      <dt className="text-xs text-muted-foreground">Email Address</dt>
+                      <dd className="break-all text-foreground">
+                        {row.email ? row.email : <NoValue />}
                       </dd>
                     </div>
 
                     <div className="flex flex-col gap-0.5">
-                      <dt className="text-xs text-muted-foreground">Mobile</dt>
-                      <dd>
-                        {row.phone ? (
-                          <SensitiveValue value={row.phone} noun="mobile" monospace={false} />
-                        ) : (
-                          <NoValue />
-                        )}
+                      <dt className="text-xs text-muted-foreground">Mobile Number</dt>
+                      <dd className="font-mono text-foreground">
+                        {row.phone ? row.phone : <NoValue />}
                       </dd>
                     </div>
 
@@ -389,41 +366,42 @@ export function PlatformOwnersDirectory({
                     </div>
 
                     <div className="flex flex-col gap-0.5">
-                      <dt className="text-xs text-muted-foreground">Created / Last Login</dt>
+                      <dt className="text-xs text-muted-foreground">Last Login</dt>
                       <dd className="text-xs text-muted-foreground">
-                        {formatRbacDate(row.createdAt)} · Login:{" "}
                         {row.lastLoginAt ? formatRbacDate(row.lastLoginAt) : "Never"}
                       </dd>
                     </div>
                   </dl>
 
-                  <div className="flex items-center justify-between border-t pt-3">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setViewingUserId(row.id)}
-                    >
-                      <EyeIcon className="size-3.5 mr-1" />
-                      View Details
-                    </Button>
+                  <div className="flex items-center justify-end gap-1.5 border-t pt-3">
+                    {canEdit ? (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={`${basePath}/${row.id}/edit`}>
+                          <PencilIcon className="size-3.5 mr-1" aria-hidden="true" />
+                          Edit
+                        </Link>
+                      </Button>
+                    ) : row.isSelf ? (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href="/platform/settings/security">
+                          <ShieldCheckIcon className="size-3.5 mr-1" aria-hidden="true" />
+                          Edit 2FA
+                        </Link>
+                      </Button>
+                    ) : null}
 
                     <div className="flex items-center gap-1">
-                      {canEdit ? (
-                        <Button asChild variant="outline" size="sm">
-                          <Link href={`${basePath}/${row.id}/edit`}>
-                            <PencilIcon className="size-3.5 mr-1" />
-                            Edit
-                          </Link>
-                        </Button>
-                      ) : null}
-
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="size-8">
-                            <EllipsisIcon className="size-4" />
+                          <Button variant="ghost" size="icon" className="size-8" aria-label={`Actions for ${row.fullName}`}>
+                            <EllipsisIcon className="size-4" aria-hidden="true" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem onClick={() => setViewingUserId(row.id)}>
+                            <EyeIcon className="mr-2 size-4" />
+                            View Details
+                          </DropdownMenuItem>
                           {canEdit ? (
                             <>
                               <DropdownMenuItem onClick={() => setChangeRoleUser(row)}>

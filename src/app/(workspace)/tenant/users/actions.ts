@@ -15,11 +15,21 @@
 import type { RbacStatusFilter } from "@/components/rbac/list-href";
 import type { RbacActionResult, RecordsResult, SubUserFormState, SubUserRowView, UserStatusChange } from "@/components/rbac/types";
 import {
+  beginTenantUserTwoFactorSetup,
+  cancelTenantUserTwoFactorSetup,
+  confirmAndEnableTenantUserTwoFactor,
+  disableTenantUserTwoFactor,
+  type TwoFactorSetupChallenge,
+} from "@/lib/auth/two-factor-service";
+import {
   handleCreateSubUser,
   handleLoadSubUserRecords,
   handleSetSubUserStatus,
   handleUpdateSubUser,
 } from "@/lib/authz/management-actions";
+import { getSubUserEditModel } from "@/lib/authz/sub-user-service";
+import { requireTenantUser } from "@/lib/workspace/guards";
+import { revalidatePath } from "next/cache";
 import { authorizeTenantActor, TENANT_RBAC_PATHS } from "../rbac-actor";
 
 /**
@@ -79,4 +89,127 @@ export async function updateSubTenantAction(userId: string, _state: SubUserFormS
  */
 export async function setSubTenantStatusAction(userId: string, change: UserStatusChange): Promise<RbacActionResult> {
   return handleSetSubUserStatus(() => authorizeTenantActor("tenant.users.suspend"), userId, change, TENANT_RBAC_PATHS);
+}
+
+/**
+ * Description: Authorize Sub-Tenant 2FA management on Edit Page via shared tenant RBAC checks.
+ * Input: Target Sub-Tenant user ID.
+ * Output: Scoped TenantArea + target identity or authorization refusal.
+ * Use case: Shared RBAC gate across Sub-Tenant Edit Page 2FA lifecycle actions.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+async function authorizeSubTenantTwoFactorEdit(userId: string) {
+  const authorization = await authorizeTenantActor("tenant.users.edit");
+  if (!authorization.ok) return { ok: false as const, error: authorization.error };
+
+  const editModel = await getSubUserEditModel(authorization.actor, userId);
+  if (!editModel.ok || !editModel.data.manageable) {
+    return {
+      ok: false as const,
+      error: editModel.ok ? "You are not permitted to modify this user's 2FA." : editModel.error,
+    };
+  }
+
+  const area = await requireTenantUser();
+  const target = editModel.data.user;
+  return {
+    ok: true as const,
+    area,
+    targetId: target.id,
+    accountLabel: target.email ?? target.username ?? target.fullName,
+  };
+}
+
+/**
+ * Description: Start pending TOTP setup for a manageable Sub-Tenant from Edit Page.
+ * Input: Sub-Tenant userId.
+ * Output: QR provisioning payload or refusal error.
+ * Use case: `/tenant/users/[id]/edit`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function startSubTenantTwoFactorAction(
+  userId: string,
+): Promise<{ ok: true; setup: TwoFactorSetupChallenge } | { ok: false; error: string }> {
+  const gate = await authorizeSubTenantTwoFactorEdit(userId);
+  if (!gate.ok) return { ok: false, error: gate.error };
+
+  try {
+    const setup = await beginTenantUserTwoFactorSetup({
+      tenantDb: gate.area.db,
+      tenantId: gate.area.tenant.id,
+      userId: gate.targetId,
+      accountLabel: gate.accountLabel,
+      issuer: gate.area.tenant.name,
+    });
+    return { ok: true, setup };
+  } catch {
+    return { ok: false, error: "Could not start 2FA setup right now." };
+  }
+}
+
+/**
+ * Description: Verify setup OTP and activate 2FA for a manageable Sub-Tenant.
+ * Input: Sub-Tenant userId and 6-digit OTP code.
+ * Output: Activation result (`ok: true` or error).
+ * Use case: `/tenant/users/[id]/edit`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function confirmSubTenantTwoFactorAction(
+  userId: string,
+  otpCode: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await authorizeSubTenantTwoFactorEdit(userId);
+  if (!gate.ok) return { ok: false, error: gate.error };
+
+  const res = await confirmAndEnableTenantUserTwoFactor({
+    tenantDb: gate.area.db,
+    tenantId: gate.area.tenant.id,
+    userId: gate.targetId,
+    otpCode,
+  });
+  if (!res.ok) return { ok: false, error: res.error };
+
+  revalidatePath(`${TENANT_RBAC_PATHS.users}/${gate.targetId}/edit`);
+  return { ok: true };
+}
+
+/**
+ * Description: Cancel unverified pending 2FA setup for a manageable Sub-Tenant.
+ * Input: Sub-Tenant userId.
+ * Output: None.
+ * Use case: `/tenant/users/[id]/edit`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function cancelSubTenantTwoFactorAction(userId: string): Promise<void> {
+  const gate = await authorizeSubTenantTwoFactorEdit(userId);
+  if (!gate.ok) return;
+  await cancelTenantUserTwoFactorSetup(gate.area.db, gate.targetId);
+}
+
+/**
+ * Description: Disable active 2FA for a manageable Sub-Tenant account.
+ * Input: Sub-Tenant userId.
+ * Output: `{ ok: true }` or refusal error.
+ * Use case: `/tenant/users/[id]/edit`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function disableSubTenantTwoFactorAction(
+  userId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await authorizeSubTenantTwoFactorEdit(userId);
+  if (!gate.ok) return { ok: false, error: gate.error };
+
+  await disableTenantUserTwoFactor(gate.area.db, gate.targetId);
+  revalidatePath(`${TENANT_RBAC_PATHS.users}/${gate.targetId}/edit`);
+  return { ok: true };
 }

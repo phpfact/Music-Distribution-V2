@@ -1,12 +1,21 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { TwoFactorManagementCard } from "@/components/auth/two-factor-management-card";
 import { SUB_PLATFORM_OWNER_SCREENS } from "@/app/platform/(console)/rbac-bindings";
 import { ActorFallback, DeniedScreen, LoadFailed, ScreenFrame } from "@/components/rbac/screens/screen-parts";
+import { getPlatformOwnerTwoFactorStatus } from "@/lib/auth/two-factor-service";
 import { toRoleOptionView } from "@/lib/authz/management-view";
+import { POLICY_DENIAL_MESSAGES } from "@/lib/authz/policy";
 import { listAssignableRoles } from "@/lib/authz/role-service";
 import { getSubUserEditModel } from "@/lib/authz/sub-user-service";
 import { PlatformOwnerForm } from "../../_components/platform-owner-form";
-import { updateSubPlatformOwnerAction } from "../../actions";
+import {
+  cancelPlatformOwnerTwoFactorAction,
+  confirmPlatformOwnerTwoFactorAction,
+  disablePlatformOwnerTwoFactorAction,
+  startPlatformOwnerTwoFactorAction,
+  updateSubPlatformOwnerAction,
+} from "../../actions";
 
 export const metadata: Metadata = { title: "Edit Platform Owner" };
 
@@ -32,9 +41,10 @@ export default async function EditPlatformOwnerPage({ params }: PageProps) {
   }
 
   const actor = access.actor;
-  const [modelResult, rolesResult] = await Promise.all([
+  const [modelResult, rolesResult, twoFactorStatus] = await Promise.all([
     getSubUserEditModel(actor, id),
     listAssignableRoles(actor),
+    getPlatformOwnerTwoFactorStatus(id),
   ]);
 
   if (!modelResult.ok) {
@@ -70,17 +80,43 @@ export default async function EditPlatformOwnerPage({ params }: PageProps) {
     );
   }
 
+  if (!modelResult.data.manageable) {
+    return (
+      <ScreenFrame
+        gutterClassName={binding.gutterClassName}
+        title="Edit Platform Owner"
+        eyebrow={binding.eyebrow}
+      >
+        <DeniedScreen
+          gutterClassName={binding.gutterClassName}
+          homeHref={binding.home}
+          description={POLICY_DENIAL_MESSAGES[modelResult.data.manageableReason ?? "out_of_scope"]}
+        />
+      </ScreenFrame>
+    );
+  }
+
   const roleOptions = rolesResult.data.map(toRoleOptionView);
   const targetUser = modelResult.data.user;
+  const resolvedTwoFactor = twoFactorStatus ?? {
+    enabled: false,
+    enabledAt: null,
+    hasPendingSetup: false,
+  };
+  const targetAccountLabel = targetUser.email ?? targetUser.username ?? targetUser.fullName;
 
-  // Bind userId to the server update action
-  const boundUpdateAction = updateSubPlatformOwnerAction.bind(null, id);
+  // Bind userId to update and 2FA lifecycle actions.
+  const boundUpdateAction      = updateSubPlatformOwnerAction.bind(null, id);
+  const boundStartTwoFactor    = startPlatformOwnerTwoFactorAction.bind(null, id);
+  const boundConfirmTwoFactor  = confirmPlatformOwnerTwoFactorAction.bind(null, id);
+  const boundCancelTwoFactor   = cancelPlatformOwnerTwoFactorAction.bind(null, id);
+  const boundDisableTwoFactor  = disablePlatformOwnerTwoFactorAction.bind(null, id);
 
   return (
     <ScreenFrame
       gutterClassName={binding.gutterClassName}
       title={`Edit ${targetUser.fullName}`}
-      description="Update profile details, mobile number, role assignment, or reset password."
+      description="Update profile details, password, role assignment, and 2FA security."
       eyebrow={binding.eyebrow}
     >
       <PlatformOwnerForm
@@ -95,6 +131,17 @@ export default async function EditPlatformOwnerPage({ params }: PageProps) {
           roleId: targetUser.roleId ?? "",
           status: targetUser.status === "active" ? "active" : "disabled",
         }}
+        twoFactorSection={
+          <TwoFactorManagementCard
+            status={resolvedTwoFactor}
+            accountLabel={targetAccountLabel}
+            canManage={modelResult.data.manageable}
+            onStartSetup={boundStartTwoFactor}
+            onVerifyEnable={boundConfirmTwoFactor}
+            onCancelSetup={boundCancelTwoFactor}
+            onDisable={boundDisableTwoFactor}
+          />
+        }
       />
     </ScreenFrame>
   );

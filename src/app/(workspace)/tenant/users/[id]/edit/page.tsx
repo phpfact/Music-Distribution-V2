@@ -1,28 +1,73 @@
 import type { Metadata } from "next";
+import { TwoFactorManagementCard } from "@/components/auth/two-factor-management-card";
 import { SubUserFormScreen } from "@/components/rbac/screens/sub-users-screens";
 import { SUB_TENANT_SCREENS } from "@/app/(workspace)/tenant/rbac-bindings";
+import { getTenantUserTwoFactorStatus } from "@/lib/auth/two-factor-service";
+import { requireTenantUser } from "@/lib/workspace/guards";
+import {
+  cancelSubTenantTwoFactorAction,
+  confirmSubTenantTwoFactorAction,
+  disableSubTenantTwoFactorAction,
+  startSubTenantTwoFactorAction,
+} from "../../actions";
 
 export const metadata: Metadata = { title: "Edit Sub-Tenant" };
-
-// No loading.tsx on this route (and the list's skeleton lives in the `(list)` route
-// group) on purpose: a Suspense boundary above this page would stream the shell
-// first, and notFound() (unknown / malformed / foreign id) would then answer HTTP
-// 200 instead of 404. Client navigation keeps the previous page until it is ready.
 
 type PageProps = { params: Promise<{ id: string }> };
 
 /**
- * Description: The Tenant panel's edit page of one Sub-Tenant (UI spec "Sub-user form").
- * Input: The user id from the URL (untrusted).
- * Output: The shared sub-user form: without tenant.users.edit the access-denied state; unknown,
- *   malformed or out-of-scope id → HTTP 404; an account the viewer may not manage (own,
- *   primary, above the ceiling) → the access-denied state with the reason; otherwise
- *   the prefilled form.
- * Use case: /tenant/users/[id]/edit.
+ * Description: The Tenant panel's edit page for a Sub-Tenant including authorized 2FA management.
+ * Input: Target Sub-Tenant user ID from route params.
+ * Output: Shared sub-user edit form plus TwoFactorManagementCard.
+ * Use case: `/tenant/users/[id]/edit`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-12-02
  */
 export default async function EditSubTenantPage({ params }: PageProps) {
-  return <SubUserFormScreen binding={SUB_TENANT_SCREENS} mode="edit" userId={(await params).id} />;
+  const { id } = await params;
+
+  /**
+   * Description: Load Sub-Tenant non-secret 2FA status and render management card inside edit screen.
+   * Input: Target Sub-Tenant user metadata verified by SubUserFormScreen.
+   * Output: Configured TwoFactorManagementCard.
+   * Use case: Rendered beneath SubUserForm when manageable.
+   * Author: Mr. Sachin Sharma
+   * Created: 2026-12-02
+   * Last modified: 2026-12-02
+   */
+  async function renderTwoFactor(user: {
+    id: string;
+    fullName: string;
+    username: string | null;
+    email: string | null;
+  }) {
+    const area   = await requireTenantUser();
+    const status = (await getTenantUserTwoFactorStatus(area.db, user.id)) ?? {
+      enabled: false,
+      enabledAt: null,
+      hasPendingSetup: false,
+    };
+
+    return (
+      <TwoFactorManagementCard
+        status={status}
+        accountLabel={user.email ?? user.username ?? user.fullName}
+        canManage={true}
+        onStartSetup={startSubTenantTwoFactorAction.bind(null, user.id)}
+        onVerifyEnable={confirmSubTenantTwoFactorAction.bind(null, user.id)}
+        onCancelSetup={cancelSubTenantTwoFactorAction.bind(null, user.id)}
+        onDisable={disableSubTenantTwoFactorAction.bind(null, user.id)}
+      />
+    );
+  }
+
+  return (
+    <SubUserFormScreen
+      binding={SUB_TENANT_SCREENS}
+      mode="edit"
+      userId={id}
+      renderTwoFactor={renderTwoFactor}
+    />
+  );
 }

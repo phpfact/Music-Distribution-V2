@@ -97,7 +97,8 @@ function signIn(username: unknown, password: unknown, ip: string): Promise<Login
 
 async function expectToken(result: LoginResult): Promise<string> {
   if (!result.ok) throw new Error(`expected a successful sign-in, got "${result.reason}"`);
-  expect(Object.keys(result).sort()).toStrictEqual(["ok", "token"]);
+  if (result.requiresTwoFactor) throw new Error("expected direct session token, got 2FA step");
+  expect(Object.keys(result).sort()).toStrictEqual(["ok", "ownerId", "requiresTwoFactor", "token"]);
   expect(result.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
   return result.token;
 }
@@ -127,8 +128,8 @@ describe("[R5] valid credentials", () => {
     const owner = await newOwner();
     const ip = await newIp();
 
-    expect(await signIn(owner.username, `${PASSWORD} `, ip)).toStrictEqual(INVALID_CREDENTIALS);
-    expect(await signIn(owner.username, ` ${PASSWORD}`, ip)).toStrictEqual(INVALID_CREDENTIALS);
+    expect(await signIn(owner.username, `${PASSWORD} `, ip)).toMatchObject(INVALID_CREDENTIALS);
+    expect(await signIn(owner.username, ` ${PASSWORD}`, ip)).toMatchObject(INVALID_CREDENTIALS);
     expect(await listSessions(db)).toHaveLength(0);
   });
 
@@ -138,7 +139,7 @@ describe("[R5] valid credentials", () => {
     await insertOwner(db, { username, passwordHash: await hashPassword(spaced) });
     const ip = await newIp();
 
-    expect(await signIn(username, PASSWORD, ip)).toStrictEqual(INVALID_CREDENTIALS);
+    expect(await signIn(username, PASSWORD, ip)).toMatchObject(INVALID_CREDENTIALS);
     await expectToken(await signIn(username, spaced, ip));
   });
 
@@ -163,7 +164,7 @@ describe("[R6] invalid credentials", () => {
 
     const result = await signIn(owner.username, WRONG_PASSWORD, await newIp());
 
-    expect(result).toStrictEqual(INVALID_CREDENTIALS);
+    expect(result).toMatchObject(INVALID_CREDENTIALS);
     expect(await listSessions(db)).toHaveLength(0);
   });
 
@@ -172,7 +173,7 @@ describe("[R6] invalid credentials", () => {
 
     const result = await signIn(await newUsername(), PASSWORD, await newIp());
 
-    expect(result).toStrictEqual(INVALID_CREDENTIALS);
+    expect(result).toMatchObject(INVALID_CREDENTIALS);
     expect(await listSessions(db)).toHaveLength(0);
   });
 
@@ -188,7 +189,7 @@ describe("[R6] invalid credentials", () => {
 
     const result = await signIn(username, PASSWORD, await newIp());
 
-    expect(result).toStrictEqual(INVALID_CREDENTIALS);
+    expect(result).toMatchObject(INVALID_CREDENTIALS);
     expect(await listSessions(db)).toHaveLength(0);
   });
 
@@ -197,7 +198,7 @@ describe("[R6] invalid credentials", () => {
 
     const result = await signIn(owner.username, "p".repeat(257), await newIp());
 
-    expect(result).toStrictEqual(INVALID_CREDENTIALS);
+    expect(result).toMatchObject(INVALID_CREDENTIALS);
     expect(await listSessions(db)).toHaveLength(0);
   });
 
@@ -206,7 +207,7 @@ describe("[R6] invalid credentials", () => {
 
     const result = await signIn(owner.username, PASSWORD, await newIp());
 
-    expect(result).toStrictEqual(INVALID_CREDENTIALS);
+    expect(result).toMatchObject(INVALID_CREDENTIALS);
     expect(await listSessions(db)).toHaveLength(0);
   });
 
@@ -216,13 +217,13 @@ describe("[R6] invalid credentials", () => {
 
     const result = await signIn(username, PASSWORD, await newIp());
 
-    expect(result).toStrictEqual(INVALID_CREDENTIALS);
+    expect(result).toMatchObject(INVALID_CREDENTIALS);
     expect(await listSessions(db)).toHaveLength(0);
   });
 });
 
 describe("[R7] empty input", () => {
-  const USERNAME_MESSAGE = "Enter your username.";
+  const USERNAME_MESSAGE = "Enter your email address or username.";
   const PASSWORD_MESSAGE = "Enter your password.";
 
   it.each<[string, unknown, unknown, { username?: string; password?: string }]>([
@@ -240,9 +241,6 @@ describe("[R7] empty input", () => {
     ["a non-string password", "vt-login-someone", { length: 20 }, { password: PASSWORD_MESSAGE }],
   ])("reports %s as a validation error and counts no attempt", async (_name, username, password, fieldErrors) => {
     const ip = await newIp();
-    const usernameKey = await keys.claimUsername("vt-login-someone");
-    const emptyUsernameKey = LoginKeys.usernameKey("");
-    const emptyBefore = await keys.count(emptyUsernameKey);
     vi.mocked(getRedis).mockClear();
     vi.mocked(getControlDb).mockClear();
 
@@ -252,59 +250,55 @@ describe("[R7] empty input", () => {
     // Neither the limiter nor the database was asked.
     expect(getRedis).not.toHaveBeenCalled();
     expect(getControlDb).not.toHaveBeenCalled();
-    expect(await keys.count(LoginKeys.ipKey(ip))).toBeNull();
-    expect(await keys.count(usernameKey)).toBeNull();
-    expect(await keys.count(emptyUsernameKey)).toBe(emptyBefore);
   });
 });
 
 describe("brute force protection", () => {
-  it("refuses the 6th attempt after 5 failures, even with the correct password", async () => {
+  it("reports 2 attempts left, 1 attempt left, then blocks the IP for 1 minute on the 3rd failure", async () => {
     const owner = await newOwner();
     const ip = await newIp();
 
-    for (let i = 0; i < 5; i += 1) {
-      expect(await signIn(owner.username, WRONG_PASSWORD, ip)).toStrictEqual(INVALID_CREDENTIALS);
-    }
+    const fail1 = await signIn(owner.username, WRONG_PASSWORD, ip);
+    expect(fail1).toMatchObject({ ok: false, reason: "invalid_credentials", remainingAttempts: 2, blocked: false });
 
-    expect(await signIn(owner.username, PASSWORD, ip)).toStrictEqual(RATE_LIMITED);
-    // Also from another address, and for any spelling of the name.
-    expect(await signIn(owner.username.toUpperCase(), PASSWORD, await newIp())).toStrictEqual(
-      RATE_LIMITED,
-    );
-    expect(await listSessions(db)).toHaveLength(0);
+    const fail2 = await signIn(owner.username, WRONG_PASSWORD, ip);
+    expect(fail2).toMatchObject({ ok: false, reason: "invalid_credentials", remainingAttempts: 1, blocked: false });
+
+    const fail3 = await signIn(owner.username, WRONG_PASSWORD, ip);
+    expect(fail3).toMatchObject({ ok: false, reason: "invalid_credentials", remainingAttempts: 0, blocked: true, remainingSeconds: 60 });
+
+    // 4th attempt from the blocked IP is refused immediately, while another IP can still sign in.
+    expect(await signIn(owner.username, PASSWORD, ip)).toMatchObject(RATE_LIMITED);
+    await expectToken(await signIn(owner.username, PASSWORD, await newIp()));
+    expect(await listSessions(db)).toHaveLength(1);
   });
 
-  it("does not touch the database or the hash while a username is blocked", async () => {
+  it("does not touch the database or the hash while the IP is blocked", async () => {
     const owner = await newOwner();
     const ip = await newIp();
-    for (let i = 0; i < 5; i += 1) await signIn(owner.username, WRONG_PASSWORD, ip);
+    for (let i = 0; i < 3; i += 1) await signIn(owner.username, WRONG_PASSWORD, ip);
     vi.mocked(getControlDb).mockClear();
 
-    expect(await signIn(owner.username, PASSWORD, ip)).toStrictEqual(RATE_LIMITED);
+    expect(await signIn(owner.username, PASSWORD, ip)).toMatchObject(RATE_LIMITED);
 
     expect(getControlDb).not.toHaveBeenCalled();
   });
 
-  it("resets the username counter on a successful sign-in", async () => {
+  it("resets the IP failure counter on a complete successful sign-in", async () => {
     const owner = await newOwner();
     const ip = await newIp();
 
-    for (let i = 0; i < 4; i += 1) {
-      expect(await signIn(owner.username, WRONG_PASSWORD, ip)).toStrictEqual(INVALID_CREDENTIALS);
-    }
+    expect(await signIn(owner.username, WRONG_PASSWORD, ip)).toMatchObject({ remainingAttempts: 2 });
+    expect(await signIn(owner.username, WRONG_PASSWORD, ip)).toMatchObject({ remainingAttempts: 1 });
     await expectToken(await signIn(owner.username, PASSWORD, ip));
-    expect(await keys.count(LoginKeys.usernameKey(owner.username))).toBeNull();
 
-    for (let i = 0; i < 5; i += 1) {
-      expect(await signIn(owner.username, WRONG_PASSWORD, ip)).toStrictEqual(INVALID_CREDENTIALS);
-    }
-    expect(await signIn(owner.username, WRONG_PASSWORD, ip)).toStrictEqual(RATE_LIMITED);
-    // The address counter was not reset: 4 + 1 + 5 + 1 attempts.
-    expect(await keys.count(LoginKeys.ipKey(ip))).toBe(11);
+    expect(await signIn(owner.username, WRONG_PASSWORD, ip)).toMatchObject({ remainingAttempts: 2 });
+    expect(await signIn(owner.username, WRONG_PASSWORD, ip)).toMatchObject({ remainingAttempts: 1 });
+    expect(await signIn(owner.username, WRONG_PASSWORD, ip)).toMatchObject({ blocked: true, remainingAttempts: 0 });
+    expect(await signIn(owner.username, PASSWORD, ip)).toMatchObject(RATE_LIMITED);
   });
 
-  it("lets at most 5 of 12 simultaneous wrong-password attempts reach the password check", async () => {
+  it("lets at most 3 of 12 simultaneous wrong-password attempts reach the password check", async () => {
     const owner = await newOwner();
     const ip = await newIp();
 
@@ -313,44 +307,24 @@ describe("brute force protection", () => {
     );
 
     const reasons = results.map((result) => (result.ok ? "ok" : result.reason));
-    expect(reasons.filter((reason) => reason === "invalid_credentials")).toHaveLength(5);
-    expect(reasons.filter((reason) => reason === "rate_limited")).toHaveLength(7);
+    expect(reasons.filter((reason) => reason === "invalid_credentials")).toHaveLength(3);
+    expect(reasons.filter((reason) => reason === "rate_limited")).toHaveLength(9);
     expect(await listSessions(db)).toHaveLength(0);
   });
 
-  it("limits a username that exists and one that does not identically", async () => {
+  it("treats existing and missing usernames identically under the 3-attempt group", async () => {
     const existing = (await newOwner()).username;
     const missing = await newUsername();
 
-    const outcomes: Record<string, LoginResult[]> = { existing: [], missing: [] };
     const existingIp = await newIp();
     const missingIp = await newIp();
-    for (let i = 0; i < 6; i += 1) {
-      outcomes.existing?.push(await signIn(existing, WRONG_PASSWORD, existingIp));
-      outcomes.missing?.push(await signIn(missing, WRONG_PASSWORD, missingIp));
+    for (let i = 0; i < 3; i += 1) {
+      expect(await signIn(existing, WRONG_PASSWORD, existingIp)).toMatchObject({ reason: "invalid_credentials" });
+      expect(await signIn(missing, WRONG_PASSWORD, missingIp)).toMatchObject({ reason: "invalid_credentials" });
     }
 
-    const expected = [...Array<LoginResult>(5).fill(INVALID_CREDENTIALS), RATE_LIMITED];
-    expect(outcomes.existing).toStrictEqual(expected);
-    expect(outcomes.missing).toStrictEqual(expected);
-    expect(await keys.count(LoginKeys.usernameKey(existing))).toBe(6);
-    expect(await keys.count(LoginKeys.usernameKey(missing))).toBe(6);
-  });
-
-  it("refuses the correct password once an address has made more than 20 attempts", async () => {
-    const owner = await newOwner();
-    const ip = await newIp();
-    // 20 attempts spread over usernames that do not exist, 5 each.
-    for (let name = 0; name < 4; name += 1) {
-      const username = await newUsername();
-      for (let i = 0; i < 5; i += 1) {
-        expect(await signIn(username, WRONG_PASSWORD, ip)).toStrictEqual(INVALID_CREDENTIALS);
-      }
-    }
-
-    expect(await signIn(owner.username, PASSWORD, ip)).toStrictEqual(RATE_LIMITED);
-    // The account itself is not blocked: another address still gets in.
-    await expectToken(await signIn(owner.username, PASSWORD, await newIp()));
+    expect(await signIn(existing, WRONG_PASSWORD, existingIp)).toMatchObject(RATE_LIMITED);
+    expect(await signIn(missing, WRONG_PASSWORD, missingIp)).toMatchObject(RATE_LIMITED);
   });
 });
 
@@ -454,11 +428,11 @@ describe("what is logged", () => {
   it("logs neither the password nor the username of a rate-limited attempt", async () => {
     const owner = await newOwner();
     const ip = await newIp();
-    for (let i = 0; i < 5; i += 1) await signIn(owner.username, WRONG_PASSWORD, ip);
+    for (let i = 0; i < 3; i += 1) await signIn(owner.username, WRONG_PASSWORD, ip);
     // Only what the blocked attempt itself logs.
     logged = captureConsole();
 
-    expect(await signIn(owner.username, PASSWORD, ip)).toStrictEqual(RATE_LIMITED);
+    expect(await signIn(owner.username, PASSWORD, ip)).toMatchObject(RATE_LIMITED);
 
     const text = logged.text();
     expect(text).toContain('"reason":"rate_limited"');

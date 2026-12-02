@@ -129,8 +129,8 @@ describe("workspace password reset containment", () => {
     const login = await authenticateWorkspaceUser(tenant.ws, {
       identifier: tenant.tenant.adminUsername, password: tenant.tenant.adminPassword,
     }, "198.51.100.241");
-    expect(login).toMatchObject({ ok: true, destination: "tenant" });
-    if (login.ok) {
+    expect(login).toMatchObject({ ok: true, requiresTwoFactor: false, destination: "tenant" });
+    if (login.ok && !login.requiresTwoFactor) {
       secrets.add(login.token);
       expect(await validateUserSession(tenant.ws.db, tenant.tenant.id, "tenant", login.token)).toMatchObject({ id: tenant.adminId });
     }
@@ -219,7 +219,7 @@ describe("workspace password reset containment", () => {
       resume.resolve();
       spy.mockRestore();
     }
-    expect(await login).toStrictEqual({ ok: false, reason: "invalid_credentials" });
+    expect(await login).toMatchObject({ ok: false, reason: "invalid_credentials" });
     expect(await tenant.ws.db.userSession.count({ where: { userId: tenant.adminId } })).toBe(0);
   });
 

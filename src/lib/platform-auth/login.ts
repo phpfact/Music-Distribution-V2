@@ -3,7 +3,12 @@ import { recordAuthenticationEvent, type AuthenticationEvent } from "../security
 import type { AuditRequestContext } from "../request-context";
 import { getControlDb } from "../db/control";
 import { PASSWORD_MAX_LENGTH, verifyAgainstDummy, verifyPassword } from "./password";
-import { clearLoginAttempts, countLoginAttempt } from "./rate-limit";
+import {
+  acquireIpAuthAttempt,
+  recordIpAuthFailure,
+  releaseIpAuthSlot,
+  resetIpAuthFailures,
+} from "../auth/ip-blocker";
 import { createSession, describeError } from "./session";
 import { isValidUsername, normalizeUsername } from "./username";
 
@@ -13,23 +18,50 @@ export type LoginInput = { username: unknown; password: unknown };
 export type LoginFieldErrors = { username?: string; password?: string };
 
 export type LoginResult =
-  | { ok: true; token: string }
+  | { ok: true; requiresTwoFactor: false; token: string; ownerId: string }
+  | {
+      ok: true;
+      requiresTwoFactor: true;
+      ownerId: string;
+      passwordHashSnapshot: string;
+      accountLabel: string;
+    }
   | { ok: false; reason: "validation"; fieldErrors: LoginFieldErrors }
-  | { ok: false; reason: "invalid_credentials" | "rate_limited" | "unavailable" };
+  | {
+      ok: false;
+      reason: "invalid_credentials";
+      remainingAttempts: number;
+      blocked: boolean;
+      remainingSeconds: number;
+      blockedUntilMs: number | null;
+    }
+  | {
+      ok: false;
+      reason: "rate_limited";
+      remainingSeconds: number;
+      blockedUntilMs: number | null;
+      remainingAttempts: 0;
+    }
+  | { ok: false; reason: "unavailable" };
 
-type VerifiedOwner = { id: string; username: string; passwordHash: string };
+type VerifiedOwner = {
+  id: string;
+  username: string;
+  passwordHash: string;
+  accountLabel: string;
+  twoFactorEnabled: boolean;
+};
 
 /**
  * Description: Find the active owner these credentials belong to.
- * Input: The normalized username and the password exactly as typed.
- * Output: The owner's id, username and password hash, or null for any wrong
- *   credential. Every way of being wrong (malformed name, unknown name, wrong
- *   password, disabled account) costs one password verification, so the
- *   response time does not tell them apart.
- * Use case: authenticatePlatformOwner, after validation and rate limiting.
+ * Input: The normalized username or email and the password exactly as typed.
+ * Output: The owner's id, username, hash, label, and 2FA status, or null for any wrong
+ *   credential. Every way of being wrong costs one password verification, so timing
+ *   does not leak account existence or status.
+ * Use case: authenticatePlatformOwner, after validation and IP block checks.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-12-02
  */
 async function verifyCredentials(
   identifier: string,
@@ -45,11 +77,25 @@ async function verifyCredentials(
   const owner = isEmail
     ? await getControlDb().platformOwner.findFirst({
         where: { email: { equals: identifier, mode: "insensitive" } },
-        select: { id: true, username: true, passwordHash: true, status: true },
+        select: {
+          id: true,
+          username: true,
+          email: true,
+          passwordHash: true,
+          status: true,
+          twoFactorEnabled: true,
+        },
       })
     : await getControlDb().platformOwner.findUnique({
         where: { username: identifier },
-        select: { id: true, username: true, passwordHash: true, status: true },
+        select: {
+          id: true,
+          username: true,
+          email: true,
+          passwordHash: true,
+          status: true,
+          twoFactorEnabled: true,
+        },
       });
 
   if (!owner) {
@@ -57,35 +103,48 @@ async function verifyCredentials(
     return null;
   }
 
-  // Verified before the status is looked at, so a disabled account takes as
-  // long as an active one.
+  // Verified before status is checked, so disabled accounts match active timing.
   const passwordMatches = await verifyPassword(owner.passwordHash, password);
   if (!passwordMatches || owner.status !== "active") return null;
 
-  // Record last login timestamp
-  try {
-    await getControlDb().platformOwner.update({
-      where: { id: owner.id },
-      data: { lastLoginAt: new Date() },
-    });
-  } catch {
-    // Ignore non-fatal login timestamp recording error
-  }
-
-  return { id: owner.id, username: owner.username, passwordHash: owner.passwordHash };
+  return {
+    id: owner.id,
+    username: owner.username,
+    passwordHash: owner.passwordHash,
+    accountLabel: owner.email ?? owner.username,
+    twoFactorEnabled: owner.twoFactorEnabled,
+  };
 }
 
 /**
- * Description: Decide a sign-in attempt and start a session when it succeeds.
- * Input: The submitted username and password (untrusted, any type) and the client IP.
- * Output: `{ ok: true, token }`, field errors for empty fields, or a reason
- *   (invalid credentials, rate limited, unavailable). This is the whole
- *   decision: callers add nothing to it, so it is safe behind a Server Action,
- *   which is a public HTTP endpoint.
- * Use case: loginAction (the platform sign-in form).
+ * Description: Record successful authentication timestamp safely when sign-in completes.
+ * Input: Platform Owner ID.
+ * Output: None.
+ * Use case: Non-2FA password completion and post-OTP 2FA verification completion.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function recordPlatformOwnerLastLogin(ownerId: string): Promise<void> {
+  try {
+    await getControlDb().platformOwner.update({
+      where: { id: ownerId },
+      data: { lastLoginAt: new Date() },
+    });
+  } catch {
+    // Non-fatal telemetry update
+  }
+}
+
+/**
+ * Description: Decide a platform sign-in attempt, enforcing IP blocking and branching to 2FA when enabled.
+ * Input: Submitted username/email and password (untrusted) and client IP.
+ * Output: Direct session token when 2FA is disabled, pending-2FA handoff when enabled,
+ *   field validation errors, or progressive IP block/failure details.
+ * Use case: loginAction (after backend CAPTCHA validation).
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-02
  */
 export async function authenticatePlatformOwner(
   input: LoginInput,
@@ -106,46 +165,91 @@ export async function authenticatePlatformOwner(
     recordAuthenticationEvent({ operation: "login", area: "platform", tenantId: null,
       outcome, reason, actorId, submittedIdentifier: username, clientIp, requestContext });
   }
-  // Used exactly as given: a password is never trimmed or otherwise altered.
   const password = typeof input.password === "string" ? input.password : "";
 
-  // Required fields. A whitespace-only password counts as empty (CLAUDE.md:
-  // required text fields reject whitespace-only input), but a real password
-  // is still used exactly as typed below.
   const fieldErrors: LoginFieldErrors = {};
-  if (!username) fieldErrors.username = "Enter your username.";
+  if (!username) fieldErrors.username = "Enter your email address or username.";
   if (password.trim().length === 0) fieldErrors.password = "Enter your password.";
   if (fieldErrors.username || fieldErrors.password) {
     report("denied", "validation");
     return { ok: false, reason: "validation", fieldErrors };
   }
 
-  // Counted before anything else is checked. While blocked, even the correct
-  // password is refused, and neither the database nor the hash is touched.
-  const attempt = await countLoginAttempt(username, clientIp);
-  if (attempt === "unavailable") {
-    report("unavailable", "unavailable");
-    return { ok: false, reason: "unavailable" };
-  }
-  if (attempt === "limited") {
-    report("denied", "rate_limited");
-    return { ok: false, reason: "rate_limited" };
-  }
-
+  let leaseToken: string | undefined;
   try {
+    const lease = await acquireIpAuthAttempt("platform", clientIp);
+    if (!lease.allowed) {
+      report("denied", "rate_limited");
+      return {
+        ok: false,
+        reason: "rate_limited",
+        remainingSeconds: lease.status.remainingSeconds,
+        blockedUntilMs: lease.status.blockedUntilMs,
+        remainingAttempts: 0,
+      };
+    }
+    leaseToken = lease.leaseToken;
+
     const owner = await verifyCredentials(username, password);
-    const token = owner ? await createSession(owner.id, owner.passwordHash) : null;
-    if (!owner || !token) {
-      // The submitted name is not logged: people sometimes type their
-      // password into the user name field.
-      report("failure", "invalid_credentials");
-      return { ok: false, reason: "invalid_credentials" };
+    if (!owner) {
+      const failure = await recordIpAuthFailure("platform", clientIp, Date.now(), leaseToken);
+      leaseToken = undefined;
+      if (failure.blocked && !failure.justBlocked) {
+        report("denied", "rate_limited");
+        return {
+          ok: false,
+          reason: "rate_limited",
+          remainingSeconds: failure.remainingSeconds,
+          blockedUntilMs: failure.blockedUntilMs,
+          remainingAttempts: 0,
+        };
+      }
+      report("failure", failure.blocked ? "rate_limited" : "invalid_credentials");
+      return {
+        ok: false,
+        reason: "invalid_credentials",
+        remainingAttempts: failure.attemptsLeft,
+        blocked: failure.blocked,
+        remainingSeconds: failure.remainingSeconds,
+        blockedUntilMs: failure.blockedUntilMs,
+      };
     }
 
-    await clearLoginAttempts(owner.username);
+    // When 2FA is active, release slot without clearing IP failure count until OTP succeeds.
+    if (owner.twoFactorEnabled) {
+      await releaseIpAuthSlot("platform", clientIp, leaseToken);
+      leaseToken = undefined;
+      return {
+        ok: true,
+        requiresTwoFactor: true,
+        ownerId: owner.id,
+        passwordHashSnapshot: owner.passwordHash,
+        accountLabel: owner.accountLabel,
+      };
+    }
+
+    const token = await createSession(owner.id, owner.passwordHash);
+    if (!token) {
+      const failure = await recordIpAuthFailure("platform", clientIp, Date.now(), leaseToken);
+      leaseToken = undefined;
+      report("failure", "invalid_credentials");
+      return {
+        ok: false,
+        reason: "invalid_credentials",
+        remainingAttempts: failure.attemptsLeft,
+        blocked: failure.blocked,
+        remainingSeconds: failure.remainingSeconds,
+        blockedUntilMs: failure.blockedUntilMs,
+      };
+    }
+
+    await recordPlatformOwnerLastLogin(owner.id);
+    await resetIpAuthFailures("platform", clientIp, leaseToken);
+    leaseToken = undefined;
     report("success", "authenticated", owner.id);
-    return { ok: true, token };
+    return { ok: true, requiresTwoFactor: false, token, ownerId: owner.id };
   } catch (error) {
+    await releaseIpAuthSlot("platform", clientIp, leaseToken);
     report("unavailable", "unavailable");
     console.error(`[platform-auth] login failed: ${describeError(error)}`);
     return { ok: false, reason: "unavailable" };

@@ -1,13 +1,15 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { createClient } from "redis";
 
 /**
- * The rate limiter's counters live in the same Redis the dev app uses. Tests
- * therefore only use recognisable user names and documentation addresses,
- * register every key they can cause here, and delete exactly those keys.
+ * The rate limiter and progressive IP blocker counters live in the same Redis
+ * the dev app uses. Tests therefore only use recognisable user names and
+ * documentation addresses, register every key they can cause here, and delete
+ * exactly those keys.
  */
 const USERNAME_KEY_PREFIX = "platform-login:user:";
 const IP_KEY_PREFIX = "platform-login:ip:";
+const BLOCK_PREFIX = "auth:ipblock:";
 
 /** What a test user name must start with once normalized. */
 const TEST_USERNAME_PREFIXES = ["vt-", "e2e-"];
@@ -48,6 +50,36 @@ export class LoginKeys {
     return `${IP_KEY_PREFIX}${ip}`;
   }
 
+  static ipBlockKey(scope: "platform" | "tenant", ip: string): string {
+    const normalized = ip.trim().toLowerCase() || "unknown";
+    const digest = createHash("sha256").update(`${scope}:${normalized}`).digest("hex");
+    return `${BLOCK_PREFIX}${scope}:${digest}`;
+  }
+
+  /** Mint a valid backend CAPTCHA challenge directly in Redis for HTTP E2E form tests. */
+  async createTestCaptcha(
+    scope: "platform" | "tenant",
+    answer = "Ab3kP7",
+    bindingId?: string,
+  ): Promise<{ challengeToken: string; answer: string }> {
+    const secret = process.env.TENANT_SECRETS_KEY?.trim();
+    if (!secret) throw new Error("TENANT_SECRETS_KEY must be set");
+    const hmacKey = Buffer.from(hkdfSync("sha256", secret, "md-auth-captcha", "captcha-hmac-v1", 32));
+    const challengeId = randomBytes(24).toString("base64url");
+    const sig = createHmac("sha256", hmacKey).update(`token:${scope}:${challengeId}`).digest("hex");
+    const answerHash = createHmac("sha256", hmacKey)
+      .update(`answer:${scope}:${challengeId}:${answer}`)
+      .digest("hex");
+    const bindingHash = bindingId
+      ? createHmac("sha256", hmacKey).update(`bind:${scope}:${bindingId}`).digest("hex")
+      : null;
+
+    const redisKey = `auth:captcha:challenge:${scope}:${challengeId}`;
+    this.tracked.add(redisKey);
+    await this.redis.set(redisKey, JSON.stringify({ answerHash, bindingHash }), { EX: 300 });
+    return { challengeToken: `${challengeId}.${sig}`, answer };
+  }
+
   /** Registers the counter of a test user name, removing what an aborted run left. */
   async claimUsername(username: string): Promise<string> {
     const normalized = username.trim().toLowerCase();
@@ -62,6 +94,12 @@ export class LoginKeys {
     if (!TEST_IP_PATTERN.test(ip)) {
       throw new Error("tests may only use client addresses from 203.0.113.0/24 or 198.51.100.0/24");
     }
+    const platKey   = LoginKeys.ipBlockKey("platform", ip);
+    const tenantKey = LoginKeys.ipBlockKey("tenant", ip);
+    await this.claim(platKey);
+    await this.claim(`${platKey}:inflight`);
+    await this.claim(tenantKey);
+    await this.claim(`${tenantKey}:inflight`);
     return this.claim(LoginKeys.ipKey(ip));
   }
 
@@ -75,6 +113,12 @@ export class LoginKeys {
   async count(key: string): Promise<number | null> {
     const value = await this.redis.get(key);
     return value === null ? null : Number(value);
+  }
+
+  /** Read group failure count from progressive IP blocker hash, or 0 when absent. */
+  async ipBlockGroupFailures(scope: "platform" | "tenant", ip: string): Promise<number> {
+    const val = await this.redis.hGet(LoginKeys.ipBlockKey(scope, ip), "groupFailures");
+    return val === null ? 0 : Number(val);
   }
 
   /** Seconds to live; -2 when the key does not exist, -1 when it has no expiry. */

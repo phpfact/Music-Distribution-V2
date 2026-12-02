@@ -18,6 +18,7 @@
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { parseRbacListQuery } from "@/components/rbac/list-href";
 import { SubUsersSummary } from "@/components/rbac/rbac-summary";
 import { RbacToolbar } from "@/components/rbac/rbac-toolbar";
@@ -175,6 +176,13 @@ type SubUserFormScreenProps = {
   mode: "create" | "edit";
   /** Edit only: the `[id]` route segment (untrusted; the service validates and scopes it). */
   userId?: string;
+  /** Edit only: optional Server-rendered extra card (e.g., 2FA configuration) below the profile form. */
+  renderTwoFactor?: (user: {
+    id: string;
+    fullName: string;
+    username: string | null;
+    email: string | null;
+  }) => Promise<ReactNode>;
 };
 
 /**
@@ -190,9 +198,14 @@ type SubUserFormScreenProps = {
  *   /customer/sub-customers/new|[id]/edit.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-16
+ * Last modified: 2026-12-02
  */
-export async function SubUserFormScreen({ binding, mode, userId }: SubUserFormScreenProps) {
+export async function SubUserFormScreen({
+  binding,
+  mode,
+  userId,
+  renderTwoFactor,
+}: SubUserFormScreenProps) {
   // Step 1: session + the page privilege of this mode (else access denied).
   const title  = mode === "create" ? binding.addLabel : `Edit ${binding.singular}`;
   const access = await binding.pageActor(mode === "create" ? "usersCreate" : "usersEdit");
@@ -262,6 +275,15 @@ export async function SubUserFormScreen({ binding, mode, userId }: SubUserFormSc
     );
   }
 
+  const extraSection = renderTwoFactor
+    ? await renderTwoFactor({
+        id: user.id,
+        fullName: user.fullName,
+        username: user.username ?? null,
+        email: user.email,
+      })
+    : null;
+
   // Step 5: the prefilled form; the user id is bound on the server (the service re-checks it).
   return (
     <ScreenFrame
@@ -276,21 +298,24 @@ export async function SubUserFormScreen({ binding, mode, userId }: SubUserFormSc
       backHref={binding.list}
       backLabel={binding.plural}
     >
-      <SubUserForm
-        variant={binding.variant}
-        mode="edit"
-        roles={assignableRoles.map(toRoleOptionView)}
-        loadRoles={binding.loadRoleOptions.bind(null, "edit")}
-        initial={{
-          fullName: user.fullName,
-          username: user.username ?? "",
-          email: user.email,
-          ...(user.accountType ? { accountType: user.accountType } : {}),
-          roleId: user.roleId ?? "",
-        }}
-        action={binding.actions.update.bind(null, user.id)}
-        cancelHref={binding.list}
-      />
+      <div className="flex flex-col gap-6">
+        <SubUserForm
+          variant={binding.variant}
+          mode="edit"
+          roles={assignableRoles.map(toRoleOptionView)}
+          loadRoles={binding.loadRoleOptions.bind(null, "edit")}
+          initial={{
+            fullName: user.fullName,
+            username: user.username ?? "",
+            email: user.email,
+            ...(user.accountType ? { accountType: user.accountType } : {}),
+            roleId: user.roleId ?? "",
+          }}
+          action={binding.actions.update.bind(null, user.id)}
+          cancelHref={binding.list}
+        />
+        {extraSection}
+      </div>
     </ScreenFrame>
   );
 }

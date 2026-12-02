@@ -106,7 +106,7 @@ export function proxy(request: NextRequest): NextResponse {
   const path           = request.nextUrl.pathname;
   const onPlatformHost = isPlatformHost(request.headers.get("host"), platformBaseDomain());
   const platformPath   = isPlatformPath(path);
-  const portalPath     = path === "/login" || /^\/(tenant|customer)(\/|$)/.test(path);
+  const portalPath     = /^\/(login|tenant|customer)(\/|$)/.test(path);
 
   // Other routes (root/health/assets) still receive request correlation without a host restriction.
   if ((!platformPath && !portalPath) || platformPath === onPlatformHost) {

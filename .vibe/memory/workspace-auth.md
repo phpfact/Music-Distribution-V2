@@ -200,3 +200,9 @@ AUD-014 implemented for staff, customer and applicant sign-in/out. Shared logout
 - Normal password logins (`createUserSession`) always store `impersonated_by_owner_id = NULL`.
 - `md_platform_session` (`path: /platform`, platform host) and `md_tenant_session` (`path: /tenant`, tenant host) remain strictly isolated; logging out of either panel never revokes or alters the other panel's session.
 - When `area.user.impersonatedByOwnerId` is set, `src/app/(workspace)/tenant/layout.tsx` renders `PlatformImpersonationBanner` — a non-dismissible red announcement bar showing the logged-in-as-tenant message, tenant name, tenant email, and a tenant-only Logout action.
+
+### 2026-12-02 — Tenant/Customer Backend CAPTCHA, Progressive 3-Attempt IP Blocking & TOTP 2FA
+- Shared tenant login (`/login`) now enforces backend vector-SVG/Sharp PNG CAPTCHA validation (`scope: "tenant"`) before credentials and shares the `tenant` progressive 3-attempt IP blocker (`src/lib/auth/ip-blocker.ts`, atomic Lua ZSET concurrency leases) across password check and `/login/2fa` OTP verification, isolated from `platform` scope.
+- Added tenant `users` 2FA columns (`two_factor_enabled`, `two_factor_secret_enc`, `two_factor_pending_secret_enc`, `two_factor_enrolled_at`, `two_factor_last_step`, migration `20261202180000_tenant_user_two_factor`) storing AES-256-GCM secrets bound by `${tenantId}:${userId}:${scope}` AAD.
+- Both Tenant Staff and Customers (including sub-customers) independently enforce 2FA via `/login/2fa` (`md_workspace_2fa`, isolated from session cookies until OTP succeeds, `src/proxy.ts` matches `/login/*` as a workspace portal path).
+- Added self-service 2FA setup/disable at `/tenant/settings/security` and `/customer/settings/security`, admin/account sub-user 2FA controls on `/tenant/users/[id]/edit` and `/customer/sub-customers/[id]/edit`, and Platform Owner Master 2FA view/reset recovery on `/platform/tenants/[id]`.

@@ -12,6 +12,7 @@ import { accountTypeLabel, type AccountType } from "@/lib/workspace/rules";
 export const CUSTOMER_BASE_PATH          = "/customer";
 export const CUSTOMER_DASHBOARD_PATH     = "/customer/dashboard";
 export const CUSTOMER_APPEARANCE_PATH    = "/customer/settings/appearance";
+export const CUSTOMER_SECURITY_PATH      = "/customer/settings/security";
 export const CUSTOMER_SUB_CUSTOMERS_PATH = "/customer/sub-customers";
 export const CUSTOMER_ROLES_PATH         = "/customer/roles";
 export const CUSTOMER_NOTIFICATIONS_PATH = "/customer/notifications";
@@ -120,6 +121,7 @@ export function customerDashboardConfig(
     navGroups,
     navSecondary: [
       { title: "Notifications", href: CUSTOMER_NOTIFICATIONS_PATH, icon: "bell" },
+      { title: "Security & 2FA", href: CUSTOMER_SECURITY_PATH, icon: "shield-check" },
       { title: "Appearance", href: CUSTOMER_APPEARANCE_PATH, icon: "palette" },
     ],
     user: {
@@ -129,5 +131,6 @@ export function customerDashboardConfig(
       email: user.email,
     },
     appearanceHref: CUSTOMER_APPEARANCE_PATH,
+    securityHref: CUSTOMER_SECURITY_PATH,
   };
 }

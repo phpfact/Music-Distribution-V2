@@ -458,8 +458,20 @@ model PlatformOwner {
   roleId      String         @map("role_id") @db.Uuid
   role        PlatformRole   @relation("PlatformOwnerRole", fields: [roleId], references: [id], onDelete: Restrict)
   /// The owner who created this account; empty for the seeded owner.
-  createdById String?        @map("created_by_id") @db.Uuid
-  createdBy   PlatformOwner? @relation("PlatformOwnerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdById               String?        @map("created_by_id") @db.Uuid
+  createdBy                 PlatformOwner? @relation("PlatformOwnerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Whether Two-Factor Authentication (TOTP) is active for this owner.
+  twoFactorEnabled          Boolean        @default(false) @map("two_factor_enabled")
+  /// Encrypted active TOTP secret row id in `secrets` (purpose: platform_owner_totp_active).
+  twoFactorSecretId         String?        @map("two_factor_secret_id") @db.Uuid
+  /// Encrypted pending setup TOTP secret row id in `secrets` (separate from active secret).
+  twoFactorPendingSecretId  String?        @map("two_factor_pending_secret_id") @db.Uuid
+  /// Expiration time for pending 2FA setup verification.
+  twoFactorPendingExpiresAt DateTime?      @map("two_factor_pending_expires_at") @db.Timestamptz(3)
+  /// When 2FA was last verified and enabled.
+  twoFactorEnabledAt        DateTime?      @map("two_factor_enabled_at") @db.Timestamptz(3)
+  /// Last accepted 30s TOTP time step (prevents OTP replay).
+  twoFactorLastStep         Int?           @map("two_factor_last_step")
 
   sessions                     PlatformOwnerSession[]
   personalAppearance           PlatformOwnerAppearance?

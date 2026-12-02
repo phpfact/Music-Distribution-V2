@@ -11,6 +11,7 @@ import { listTenantModules } from "@/lib/authz/module-service";
 import { requirePlatformAccess } from "@/lib/authz/platform";
 import { getControlDb } from "@/lib/db/control";
 import { getTenantDetails, type TenantDetails } from "@/lib/tenants/service";
+import { openTenantDatabase } from "@/lib/workspace/context";
 import { Avatar } from "../../_components/avatar";
 import { CopyButton } from "../../_components/copy-button";
 import { CountDetails } from "../../_components/count-details";
@@ -43,6 +44,7 @@ import { formatDate, formatDateTime, tenantSiteUrl } from "../format";
 import { tenantNoticeMessage, TENANTS_PATH } from "../list-query";
 import { AssignStorageBucket } from "./_components/assign-storage-bucket";
 import { AutoRefresh } from "./_components/auto-refresh";
+import { ResetMasterTwoFactor } from "./_components/reset-master-two-factor";
 import { DatabasePassword } from "./_components/database-password";
 import { DomainCheck } from "./_components/domain-check";
 import { HealthCheckControl } from "./_components/health-check";
@@ -165,6 +167,20 @@ export default async function TenantDetailsPage({
   // The tenant's panel modules and their switches (control plane, read fresh).
   const modules = await listTenantModules(getControlDb(), tenant.id);
 
+  let masterTwoFactorEnabled: boolean | null = null;
+  if (tenant.database.schemaStatus === "current") {
+    try {
+      const tenantDb = await openTenantDatabase(tenant.id);
+      const primary  = await tenantDb.user.findFirst({
+        where: { customerId: null, isPrimary: true },
+        select: { twoFactorEnabled: true },
+      });
+      masterTwoFactorEnabled = primary?.twoFactorEnabled ?? null;
+    } catch {
+      masterTwoFactorEnabled = null;
+    }
+  }
+
   const notice         = tenantNoticeMessage((await searchParams).notice);
   const requestHeaders = await headers();
   const siteRequest = {
@@ -274,7 +290,11 @@ export default async function TenantDetailsPage({
 
           <div className="grid gap-6 2xl:grid-cols-2">
             <ProfileCard tenant={tenant} />
-            <LoginCard tenant={tenant} canManageCredentials={can.credentials} />
+            <LoginCard
+              tenant={tenant}
+              canManageCredentials={can.credentials}
+              masterTwoFactorEnabled={masterTwoFactorEnabled}
+            />
             <DatabaseCard tenant={tenant} canManageCredentials={can.credentials} />
             <DomainsCard tenant={tenant} siteRequest={siteRequest} canCheck={can.edit} />
           </div>
@@ -660,7 +680,15 @@ function ProfileCard({ tenant }: { tenant: TenantDetails }) {
  * Created: 2026-10-14
  * Last modified: 2026-10-16
  */
-function LoginCard({ tenant, canManageCredentials }: { tenant: TenantDetails; canManageCredentials: boolean }) {
+function LoginCard({
+  tenant,
+  canManageCredentials,
+  masterTwoFactorEnabled,
+}: {
+  tenant: TenantDetails;
+  canManageCredentials: boolean;
+  masterTwoFactorEnabled: boolean | null;
+}) {
   return (
     <DetailCard
       id={SECTIONS.login.id}
@@ -669,11 +697,16 @@ function LoginCard({ tenant, canManageCredentials }: { tenant: TenantDetails; ca
       actions={
         // Setup writes the same login: nothing to offer while it runs (or without the privilege).
         tenant.status === "provisioning" || !canManageCredentials ? undefined : (
-          <ResetMasterPassword
-            tenantId={tenant.id}
-            tenantName={tenant.name}
-            username={tenant.login.username}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {masterTwoFactorEnabled === true ? (
+              <ResetMasterTwoFactor tenantId={tenant.id} tenantName={tenant.name} />
+            ) : null}
+            <ResetMasterPassword
+              tenantId={tenant.id}
+              tenantName={tenant.name}
+              username={tenant.login.username}
+            />
+          </div>
         )
       }
     >
@@ -685,10 +718,21 @@ function LoginCard({ tenant, canManageCredentials }: { tenant: TenantDetails; ca
           <SensitiveValue value={tenant.login.email} noun="email" monospace={false} />
         </DetailRow>
         <DetailRow label="Two-factor authentication">
-          <span className="text-fg-muted">
-            Not available yet — two-factor sign-in isn&apos;t supported for
-            tenant accounts.
-          </span>
+          {masterTwoFactorEnabled === true ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <ToneBadge tone="success">Enabled</ToneBadge>
+              <span className="text-xs text-fg-muted">TOTP authenticator required on login</span>
+            </div>
+          ) : masterTwoFactorEnabled === false ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <ToneBadge tone="neutral">Not enabled</ToneBadge>
+              <span className="text-xs text-fg-muted">Can be configured in workspace security settings</span>
+            </div>
+          ) : (
+            <span className="text-fg-muted">
+              Available once tenant setup completes.
+            </span>
+          )}
         </DetailRow>
       </DetailList>
     </DetailCard>

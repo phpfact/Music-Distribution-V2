@@ -1,5 +1,6 @@
 "use client";
 
+import { Eye } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import {
@@ -53,81 +54,84 @@ export function TenantRowActions({
   can,
 }: TenantRowActionsProps) {
   const [dialog, setDialog] = useState<LifecycleAction | null>(null);
-  const triggerRef  = useRef<HTMLButtonElement>(null);
-  const detailsHref = `${TENANTS_PATH}/${tenantId}`;
+  const triggerRef          = useRef<HTMLButtonElement>(null);
+  const loginFormRef        = useRef<HTMLFormElement>(null);
+  const detailsHref         = `${TENANTS_PATH}/${tenantId}`;
   // The lifecycle item this status offers, if the owner may use it.
   const canSuspend    = can.suspend && status === "active";
   const canReactivate = can.suspend && status === "suspended";
   const showLogin     = can.login && canOpenTenant;
-  const hasMenu       = can.edit || canSuspend || canReactivate;
 
   return (
-    <div className="flex items-center justify-end gap-1.5">
+    <div className="flex items-center justify-end">
       {showLogin ? (
-        <form method="POST" action={`${TENANTS_PATH}/${tenantId}/login-as`} target="_blank">
+        <form
+          ref={loginFormRef}
+          method="POST"
+          action={`${TENANTS_PATH}/${tenantId}/login-as`}
+          target="_blank"
+          className="hidden"
+          aria-hidden="true"
+        />
+      ) : null}
+
+      {/* The shared portal keeps View, Login, Edit, and lifecycle actions inside the Three Dots menu. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
           <Button
-            type="submit"
-            variant="outline"
-            size="sm"
-            aria-label={`Login to ${tenantName}`}
-            title={`Open ${tenantName} tenant panel`}
+            ref={triggerRef}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8 text-muted-foreground"
+            aria-label={`Actions for ${tenantName}`}
           >
-            <Icon name="log-in" className="mr-1.5 size-3.5" />
-            Login
+            <Icon name="more-horizontal" className="size-4" />
           </Button>
-        </form>
-      ) : null}
-      <Button asChild variant="ghost" size="sm" className="text-primary">
-        <Link href={detailsHref} aria-label={`View ${tenantName}`}>
-          View
-        </Link>
-      </Button>
-      {/* The shared portal keeps the menu outside the table's overflow box and inside ThemeRoot. */}
-      {hasMenu ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={triggerRef}
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-8 text-muted-foreground"
-              aria-label={`More actions for ${tenantName}`}
-            >
-              <Icon name="more-horizontal" className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className="w-48"
-            onCloseAutoFocus={(event) => {
-              // The newly opened confirmation owns focus until it closes.
-              if (dialog !== null) event.preventDefault();
-            }}
-          >
-            {can.edit ? (
-              <DropdownMenuItem asChild>
-                <Link href={`${detailsHref}/edit`}>
-                  <Icon name="pencil" className="size-4" />
-                  Edit
-                </Link>
-              </DropdownMenuItem>
-            ) : null}
-            {canSuspend ? (
-              <DropdownMenuItem onSelect={() => setDialog("suspend")}>
-                <Icon name="ban" className="size-4" />
-                Suspend
-              </DropdownMenuItem>
-            ) : null}
-            {canReactivate ? (
-              <DropdownMenuItem onSelect={() => setDialog("reactivate")}>
-                <Icon name="rotate-ccw" className="size-4" />
-                Reactivate
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-48"
+          onCloseAutoFocus={(event) => {
+            // The newly opened confirmation owns focus until it closes.
+            if (dialog !== null) event.preventDefault();
+          }}
+        >
+          <DropdownMenuItem asChild>
+            <Link href={detailsHref}>
+              <Eye className="size-4" aria-hidden="true" />
+              View
+            </Link>
+          </DropdownMenuItem>
+          {showLogin ? (
+            <DropdownMenuItem onSelect={() => loginFormRef.current?.submit()}>
+              <Icon name="log-in" className="size-4" />
+              Login
+            </DropdownMenuItem>
+          ) : null}
+          {can.edit ? (
+            <DropdownMenuItem asChild>
+              <Link href={`${detailsHref}/edit`}>
+                <Icon name="pencil" className="size-4" />
+                Edit
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
+          {canSuspend ? (
+            <DropdownMenuItem onSelect={() => setDialog("suspend")}>
+              <Icon name="ban" className="size-4" />
+              Suspend
+            </DropdownMenuItem>
+          ) : null}
+          {canReactivate ? (
+            <DropdownMenuItem onSelect={() => setDialog("reactivate")}>
+              <Icon name="rotate-ccw" className="size-4" />
+              Reactivate
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
       <LifecycleDialog
         action={dialog}
         onClose={() => setDialog(null)}

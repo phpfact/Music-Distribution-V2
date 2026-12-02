@@ -67,6 +67,17 @@ describe("[R1] the migration creates the platform owner schema", () => {
       full_name: { data_type: "character varying", is_nullable: "YES", length: 200 },
       is_primary: { data_type: "boolean", is_nullable: "NO", length: null },
       created_by_id: { data_type: "uuid", is_nullable: "YES", length: null },
+      // Platform owner profile & telemetry: email, mobile phone, last login.
+      email: { data_type: "character varying", is_nullable: "YES", length: 320 },
+      phone: { data_type: "character varying", is_nullable: "YES", length: 20 },
+      last_login_at: { data_type: "timestamp with time zone", is_nullable: "YES", length: null },
+      // TOTP 2FA: active/pending references stored as UUIDs pointing to AES-GCM encrypted secret_records.
+      two_factor_enabled: { data_type: "boolean", is_nullable: "NO", length: null },
+      two_factor_secret_id: { data_type: "uuid", is_nullable: "YES", length: null },
+      two_factor_pending_secret_id: { data_type: "uuid", is_nullable: "YES", length: null },
+      two_factor_pending_expires_at: { data_type: "timestamp with time zone", is_nullable: "YES", length: null },
+      two_factor_enabled_at: { data_type: "timestamp with time zone", is_nullable: "YES", length: null },
+      two_factor_last_step: { data_type: "integer", is_nullable: "YES", length: null },
     });
   });
 

@@ -109,3 +109,61 @@ export function tenantSiteUrl(
   const defaultPort = scheme === "https" ? "443" : "80";
   return port && port !== defaultPort ? `${scheme}://${host}:${port}` : `${scheme}://${host}`;
 }
+
+/**
+ * Description: Validate and normalize a tenant domain host into a safe external HTTP/HTTPS website URL.
+ * Input: Raw domain host (or URL) and console request host/scheme context.
+ * Output: Validated `http://` or `https://` URL string, or null if invalid or unsafe protocol/format.
+ * Use case: Clickable domain links in Tenant Management listing opening cleanly in a new tab.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export function safeTenantWebsiteUrl(
+  domain: string | null | undefined,
+  request: { host: string | null; forwardedProto: string | null },
+): string | null {
+  if (typeof domain !== "string") return null;
+  const trimmed = domain.trim();
+  if (!trimmed || trimmed.startsWith("//")) return null;
+  if (/[\s\u0000-\u001F\u007F\\@?#;]/.test(trimmed)) return null;
+
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+  if (hasScheme && !/^https?:\/\//i.test(trimmed)) {
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(hasScheme ? trimmed : `https://${trimmed}`);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (
+    !hostname ||
+    hostname.length > 253 ||
+    hostname.includes("..") ||
+    !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(hostname)
+  ) {
+    return null;
+  }
+
+  // If explicit port or explicit http/https scheme was supplied, validate normalized origin directly.
+  if (hasScheme) {
+    return parsed.origin;
+  }
+
+  const candidate = tenantSiteUrl(hostname, request);
+  try {
+    const validated = new URL(candidate);
+    if (validated.protocol !== "http:" && validated.protocol !== "https:") return null;
+    return validated.href;
+  } catch {
+    return null;
+  }
+}

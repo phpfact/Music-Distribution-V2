@@ -56,4 +56,6 @@ export type DashboardConfig = {
   user: DashboardUser;
   /** The area's Appearance settings page. */
   appearanceHref: string;
+  /** Optional Two-Factor Security settings page for this area. */
+  securityHref?: string;
 };
