@@ -615,14 +615,20 @@ export async function updateSubUser(actor: AuthzActor, userId: unknown, input: S
     let statusVal: "active" | "disabled" | undefined = undefined;
 
     if (actor.domain === "platform") {
+      if (input.email === "") {
+        return { ok: false, reason: "validation", error: MESSAGES.checkFields, fieldErrors: { email: "Enter an email address." } };
+      }
       if (inputEmail) {
         const check = validateEmail(inputEmail);
         if (!check.ok) return { ok: false, reason: "validation", error: MESSAGES.checkFields, fieldErrors: { email: check.error } };
         emailVal = check.value;
       }
+      if (input.phone === "") {
+        return { ok: false, reason: "validation", error: MESSAGES.checkFields, fieldErrors: { phone: "Enter a mobile number." } };
+      }
       if (inputPhone) {
         const check = validatePhone(inputPhone);
-        if (!check.ok) return { ok: false, reason: "validation", error: MESSAGES.checkFields, fieldErrors: { fullName: check.error } };
+        if (!check.ok) return { ok: false, reason: "validation", error: MESSAGES.checkFields, fieldErrors: { phone: check.error } };
         phoneVal = check.value;
       }
       if (inputStatus === "active" || inputStatus === "disabled") {

@@ -1,6 +1,6 @@
 "use client";
 
-import { EllipsisVertical, Eye, EyeOff, LogOut, Palette } from "lucide-react";
+import { EllipsisVertical, Eye, EyeOff, LogOut, Palette, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -67,6 +67,7 @@ function LogOutItem() {
 type NavUserProps = {
   user: DashboardUser;
   appearanceHref: string;
+  securityHref?: string;
   /** The area's sign-out Server Action (tenant or customer, never shared). */
   logoutAction: () => Promise<void>;
 };
@@ -82,7 +83,7 @@ type NavUserProps = {
  * Created: 2026-10-15
  * Last modified: 2026-10-15
  */
-export function NavUser({ user, appearanceHref, logoutAction }: NavUserProps) {
+export function NavUser({ user, appearanceHref, securityHref, logoutAction }: NavUserProps) {
   const { isMobile } = useSidebar();
   // Masked by default; masked again whenever the menu closes.
   const [revealed, setRevealed] = useState(false);
@@ -148,6 +149,14 @@ export function NavUser({ user, appearanceHref, logoutAction }: NavUserProps) {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
+              {securityHref ? (
+                <DropdownMenuItem asChild>
+                  <Link href={securityHref}>
+                    <ShieldCheck />
+                    Security &amp; 2FA
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem asChild>
                 <Link href={appearanceHref}>
                   <Palette />

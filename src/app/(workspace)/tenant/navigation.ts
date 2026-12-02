@@ -12,6 +12,7 @@ export const TENANT_BASE_PATH          = "/tenant";
 export const TENANT_DASHBOARD_PATH     = "/tenant/dashboard";
 export const TENANT_REGISTRATIONS_PATH = "/tenant/registrations";
 export const TENANT_APPEARANCE_PATH    = "/tenant/settings/appearance";
+export const TENANT_SECURITY_PATH      = "/tenant/settings/security";
 export const TENANT_USERS_PATH         = "/tenant/users";
 export const TENANT_ROLES_PATH         = "/tenant/roles";
 export const TENANT_CUSTOMERS_PATH     = "/tenant/customers";
@@ -148,6 +149,7 @@ export function tenantDashboardConfig(
         ? [{ title: "Subscription & Billing", href: TENANT_SUBSCRIPTION_PATH, icon: "credit-card" as const }]
         : []),
       { title: "Notifications", href: TENANT_NOTIFICATIONS_PATH, icon: "bell" },
+      { title: "Security & 2FA", href: TENANT_SECURITY_PATH, icon: "shield-check" },
       { title: "Appearance", href: TENANT_APPEARANCE_PATH, icon: "palette" },
     ],
     user: {
@@ -157,5 +159,6 @@ export function tenantDashboardConfig(
       email: user.email,
     },
     appearanceHref: TENANT_APPEARANCE_PATH,
+    securityHref: TENANT_SECURITY_PATH,
   };
 }

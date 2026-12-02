@@ -1,10 +1,10 @@
 "use client";
 
 import { type FormEvent, useActionState, useEffect, useId, useRef, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AuthSecurityAlert, useIpBlockCountdown } from "@/components/auth/auth-security-alert";
+import { CaptchaField, type CaptchaChallengeData, type CaptchaFieldHandle } from "@/components/auth/captcha-field";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Icon } from "../(console)/_components/icons";
 import { PasswordInput } from "../(console)/_components/password-input";
 import { SensitiveInput } from "../(console)/_components/sensitive-input";
 import { Spinner } from "../(console)/_components/spinner";
@@ -18,28 +18,36 @@ import {
 } from "./login-model";
 
 const initialState: LoginFormState = { username: "" };
+const FIELD_ERROR_CLASS            = "text-sm text-destructive";
 
-const FIELD_ERROR_CLASS = "text-sm text-destructive";
-
-type LoginFormProps = { usernameMaxLength: number; passwordMaxLength: number };
+type LoginFormProps = {
+  usernameMaxLength: number;
+  passwordMaxLength: number;
+  initialCaptcha: CaptchaChallengeData;
+  initialBlockState: {
+    blocked: boolean;
+    attemptsLeft: number;
+    blockedUntilMs: number | null;
+  };
+};
 
 /**
- * Description: Render the platform sign-in form with client and server validation.
- * Input: The server-owned username and password maximum lengths.
- * Output: The native Server Action form (works without JavaScript) with a
- *   masked username (eye button), a password with show/hide, errors under each
- *   field, a form-level alert and a pending "Signing in…" button.
- * Use case: /platform/login. With JavaScript, fields are validated on blur and
- *   while correcting an error; an invalid form is not sent and the first
- *   invalid field is scrolled into view and focused. The server validates again.
+ * Description: Render the Platform Owner sign-in form with CAPTCHA, progressive IP blocking, and field validation.
+ * Input: Server field length limits, initial backend CAPTCHA challenge, and current IP block status.
+ * Output: Accessible login form enforcing CAPTCHA entry and preventing duplicate/blocked submissions.
+ * Use case: /platform/login.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-12-02
  */
-export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormProps) {
-  // Passing the Server Action to the form keeps it working without JavaScript.
+export function LoginForm({
+  usernameMaxLength,
+  passwordMaxLength,
+  initialCaptcha,
+  initialBlockState,
+}: LoginFormProps) {
   const [state, formAction, pending] = useActionState(loginAction, initialState);
-  const limits = { usernameMaxLength, passwordMaxLength };
+  const limits                       = { usernameMaxLength, passwordMaxLength };
 
   const id              = useId();
   const usernameId      = `${id}-username`;
@@ -47,39 +55,53 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
   const passwordId      = `${id}-password`;
   const passwordErrorId = `${id}-password-error`;
 
-  const usernameRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
+  const usernameRef      = useRef<HTMLInputElement>(null);
+  const passwordRef      = useRef<HTMLInputElement>(null);
+  const captchaRef       = useRef<CaptchaFieldHandle>(null);
 
-  // Client errors come from the shared rules (blur, typing, submit); server
-  // errors from the last attempt. A server error stays until its field is edited.
-  const [clientErrors, setClientErrors] = useState<LoginClientErrors>({});
-  const [serverErrors, setServerErrors] = useState<LoginClientErrors>(state.fieldErrors ?? {});
-  const [handledState, setHandledState] = useState(state);
+  const [captcha, setCaptcha]               = useState<CaptchaChallengeData>(initialCaptcha);
+  const [clientCaptchaError, setClientCaptchaError] = useState<string | undefined>();
+  const [serverCaptchaError, setServerCaptchaError] = useState<string | undefined>(state.captchaError);
+  const [clientErrors, setClientErrors]     = useState<LoginClientErrors>({});
+  const [serverErrors, setServerErrors]     = useState<LoginClientErrors>(state.fieldErrors ?? {});
+  const [handledState, setHandledState]     = useState(state);
 
-  // A new result of the Server Action, handled once while rendering (the
-  // pattern React recommends over an effect that sets state).
   if (state !== handledState) {
     setHandledState(state);
     setServerErrors(state.fieldErrors ?? {});
+    setServerCaptchaError(state.captchaError);
     setClientErrors({});
+    setClientCaptchaError(undefined);
+    if (state.nextCaptcha) {
+      setCaptcha(state.nextCaptcha);
+    }
   }
+
+  const effectiveBlockedUntilMs =
+    state.blockedUntilMs !== undefined ? state.blockedUntilMs : initialBlockState.blockedUntilMs;
+  const effectiveAttemptsLeft =
+    state.remainingAttempts !== undefined ? state.remainingAttempts : initialBlockState.attemptsLeft;
+
+  const blockSecondsLeft = useIpBlockCountdown(effectiveBlockedUntilMs);
+  const isBlocked        = blockSecondsLeft > 0;
 
   const usernameError = clientErrors.username ?? serverErrors.username;
   const passwordError = clientErrors.password ?? serverErrors.password;
+  const captchaError  = clientCaptchaError ?? serverCaptchaError;
 
-  // Each failed attempt returns a new state object. Focus goes to the first
-  // field with an error, otherwise to the password so it can be retyped.
   useEffect(() => {
     if (state === initialState) return;
     if (state.fieldErrors?.username) usernameRef.current?.focus();
+    else if (state.fieldErrors?.password) passwordRef.current?.focus();
+    else if (state.captchaError) captchaRef.current?.clearAndFocus();
     else passwordRef.current?.focus();
   }, [state]);
 
   /**
-   * Description: Store (or clear) the client error of one field.
-   * Input: The field and its error message (undefined when valid).
-   * Output: Updated client errors; the field's server error is dismissed.
-   * Use case: Blur and typing validation.
+   * Description: Store or clear a credential field validation message cleanly.
+   * Input: Target field and optional message.
+   * Output: Updated client/server error states.
+   * Use case: Blur and onChange validation.
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-15
    * Last modified: 2026-10-15
@@ -91,7 +113,6 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
       else delete next[field];
       return next;
     });
-    // The owner has acted on this field: the old server message no longer applies.
     setServerErrors((current) => {
       if (!current[field]) return current;
       const next = { ...current };
@@ -101,25 +122,24 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
   }
 
   /**
-   * Description: Validate a field when the owner leaves it (trims the username first).
-   * Input: The field and its input element.
-   * Output: The field's error shown or cleared.
-   * Use case: onBlur of both inputs (real-time validation).
+   * Description: Validate identifier or password when the input loses focus.
+   * Input: Field key and DOM input element.
+   * Output: Sets or clears field validation feedback.
+   * Use case: onBlur validation.
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-15
    * Last modified: 2026-10-15
    */
   function validateOnBlur(field: LoginField, input: HTMLInputElement) {
-    // Spaces around a username are meaningless: remove them in place.
     if (field === "username") input.value = trimUsername(input.value);
     setFieldError(field, validateLoginField(field, input.value, limits));
   }
 
   /**
-   * Description: Re-validate a field while the owner corrects it.
-   * Input: The field and its current value.
-   * Output: The error updates as soon as the value becomes valid (or changes).
-   * Use case: onChange of both inputs, only once the field shows an error.
+   * Description: Re-validate a field as soon as an error is already displayed.
+   * Input: Field key and updated input string.
+   * Output: Clears error immediately once valid.
+   * Use case: onChange feedback.
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-15
    * Last modified: 2026-10-15
@@ -131,78 +151,88 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
   }
 
   /**
-   * Description: Block an invalid sign-in before the request is sent.
-   * Input: The submit event.
-   * Output: For a valid form nothing (the Server Action runs); otherwise the
-   *   request is cancelled, errors are shown, and the first invalid field is
-   *   scrolled into view and focused.
-   * Use case: The form's onSubmit (runs before the Server Action).
+   * Description: Guard form submission against empty fields, missing CAPTCHA, double clicks, or active IP block.
+   * Input: Form submit event.
+   * Output: Allows valid submission or focuses first invalid field cleanly.
+   * Use case: Form onSubmit.
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-15
-   * Last modified: 2026-10-15
+   * Last modified: 2026-12-02
    */
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    if (pending || isBlocked) {
+      event.preventDefault();
+      return;
+    }
+
     const usernameInput = usernameRef.current;
     const passwordInput = passwordRef.current;
     if (!usernameInput || !passwordInput) return;
 
-    // Step 1: the submitted username never carries stray spaces.
     usernameInput.value = trimUsername(usernameInput.value);
 
-    // Step 2: check both fields with the same rules as on blur.
-    const found = validateLoginForm(
+    const found      = validateLoginForm(
       { username: usernameInput.value, password: passwordInput.value },
       limits,
     );
-    if (Object.keys(found).length === 0) {
+    const capInput   = event.currentTarget.elements.namedItem("captchaAnswer") as HTMLInputElement | null;
+    const capMissing = !capInput || capInput.value.trim().length === 0;
+
+    if (Object.keys(found).length === 0 && !capMissing) {
       setClientErrors({});
+      setClientCaptchaError(undefined);
       return;
     }
 
-    // Step 3: invalid: do not send; show the errors under their fields.
     event.preventDefault();
     setClientErrors(found);
     setServerErrors({});
+    if (capMissing) {
+      setClientCaptchaError("Enter the security CAPTCHA characters.");
+    }
 
-    // Step 4: bring the first invalid field into view and focus it.
-    const first        = found.username ? usernameInput : passwordInput;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    first.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
-    first.focus({ preventScroll: true });
+    if (found.username) {
+      usernameInput.scrollIntoView({ block: "center" });
+      usernameInput.focus({ preventScroll: true });
+    } else if (found.password) {
+      passwordInput.scrollIntoView({ block: "center" });
+      passwordInput.focus({ preventScroll: true });
+    } else {
+      captchaRef.current?.focus();
+    }
   }
 
   return (
     <form action={formAction} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-      {state.formError ? (
-        <Alert variant="destructive">
-          <Icon name="alert-triangle" className="size-4" />
-          <AlertDescription>{state.formError}</AlertDescription>
-        </Alert>
-      ) : null}
+      <AuthSecurityAlert
+        error={state.formError}
+        remainingAttempts={effectiveAttemptsLeft}
+        blockedUntilMs={effectiveBlockedUntilMs}
+      />
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={usernameId} className="text-sm font-medium text-fg">
-          Username <span aria-hidden="true" className="text-destructive">*</span>
+          Email Address or Username <span aria-hidden="true" className="text-destructive">*</span>
         </Label>
-        {/* Usernames are sensitive: masked until the eye button reveals them. */}
         <SensitiveInput
           ref={usernameRef}
           id={usernameId}
-          noun="username"
+          noun="email address or username"
           name="username"
           autoComplete="username"
           maxLength={usernameMaxLength}
           defaultValue={state.username}
           autoFocus
+          disabled={isBlocked}
           aria-required="true"
           hasError={Boolean(usernameError)}
           aria-describedby={usernameError ? usernameErrorId : undefined}
-          placeholder="Enter your username"
+          placeholder="Enter your email or username"
           onBlur={(event) => validateOnBlur("username", event.currentTarget)}
           onChange={(event) => validateWhileTyping("username", event.currentTarget.value)}
         />
         {usernameError ? (
-          <p id={usernameErrorId} className={FIELD_ERROR_CLASS}>
+          <p id={usernameErrorId} role="alert" className={FIELD_ERROR_CLASS}>
             {usernameError}
           </p>
         ) : null}
@@ -218,6 +248,7 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
           name="password"
           autoComplete="current-password"
           maxLength={passwordMaxLength}
+          disabled={isBlocked}
           aria-required="true"
           aria-invalid={passwordError ? true : undefined}
           aria-describedby={passwordError ? passwordErrorId : undefined}
@@ -227,16 +258,29 @@ export function LoginForm({ usernameMaxLength, passwordMaxLength }: LoginFormPro
           onChange={(event) => validateWhileTyping("password", event.currentTarget.value)}
         />
         {passwordError ? (
-          <p id={passwordErrorId} className={FIELD_ERROR_CLASS}>
+          <p id={passwordErrorId} role="alert" className={FIELD_ERROR_CLASS}>
             {passwordError}
           </p>
         ) : null}
       </div>
 
-      {/* Disabled while signing in, so a second click cannot send a duplicate request. */}
+      <CaptchaField
+        ref={captchaRef}
+        scope="platform"
+        challenge={captcha}
+        onChallengeChange={setCaptcha}
+        error={captchaError}
+        disabled={pending || isBlocked}
+        onClearError={() => {
+          setClientCaptchaError(undefined);
+          setServerCaptchaError(undefined);
+        }}
+        onClientBlurEmpty={() => setClientCaptchaError("Enter the security CAPTCHA characters.")}
+      />
+
       <Button
         type="submit"
-        disabled={pending}
+        disabled={pending || isBlocked}
         className="mt-2 h-10 w-full font-medium"
       >
         {pending ? <Spinner /> : null}

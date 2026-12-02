@@ -77,8 +77,20 @@ model User {
   /// The tenant administrator written by provisioning, or the user of an
   /// approved main customer: always holds its master role (one primary staff
   /// user; one primary user per customer: partial unique indexes).
-  isPrimary    Boolean    @default(false) @map("is_primary")
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  isPrimary                 Boolean    @default(false) @map("is_primary")
+  /// Whether Two-Factor Authentication (TOTP) is active for this user.
+  twoFactorEnabled          Boolean    @default(false) @map("two_factor_enabled")
+  /// AES-256-GCM encrypted active TOTP secret payload.
+  twoFactorSecretEnc        String?    @map("two_factor_secret_enc") @db.Text
+  /// AES-256-GCM encrypted pending setup TOTP secret payload.
+  twoFactorPendingSecretEnc String?    @map("two_factor_pending_secret_enc") @db.Text
+  /// Expiration time for pending 2FA setup verification.
+  twoFactorPendingExpiresAt DateTime?  @map("two_factor_pending_expires_at") @db.Timestamptz(3)
+  /// When 2FA was verified and enabled.
+  twoFactorEnabledAt        DateTime?  @map("two_factor_enabled_at") @db.Timestamptz(3)
+  /// Last accepted 30s TOTP time step (prevents OTP replay).
+  twoFactorLastStep         Int?       @map("two_factor_last_step")
+  createdAt                 DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   /// Exactly one role per user (user_id is the key of user_roles).

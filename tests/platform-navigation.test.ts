@@ -47,6 +47,7 @@ describe("the platform navigation", () => {
     expect(getNavItem("dashboard").permission).toBeUndefined();
     expect(getNavItem("settings").children?.map((child) => [child.href, child.permission])).toEqual([
       ["/platform/settings/appearance", undefined],
+      ["/platform/settings/security", undefined],
       ["/platform/settings/modules", "platform.modules.manage"],
       ["/platform/settings/notifications", "platform.notifications.settings"],
     ]);
@@ -63,7 +64,7 @@ describe("filterNavSections", () => {
     ]);
     expect(ids([])).toEqual(["dashboard", "settings", "support"]);
     const settings = filterNavSections([]).flatMap((section) => section.items).find((item) => item.id === "settings");
-    expect(settings?.children?.map((child) => child.label)).toEqual(["Appearance"]);
+    expect(settings?.children?.map((child) => child.label)).toEqual(["Appearance", "Security & 2FA"]);
   });
 
   it("adds each gated item and child only with its privilege", () => {
@@ -77,7 +78,12 @@ describe("filterNavSections", () => {
     const settings = filterNavSections(["platform.modules.manage", "platform.notifications.settings"])
       .flatMap((section) => section.items)
       .find((item) => item.id === "settings");
-    expect(settings?.children?.map((child) => child.label)).toEqual(["Appearance", "Modules", "Notifications"]);
+    expect(settings?.children?.map((child) => child.label)).toEqual([
+      "Appearance",
+      "Security & 2FA",
+      "Modules",
+      "Notifications",
+    ]);
   });
 
   it("picks the longest matching child link via findActiveNavChild", () => {

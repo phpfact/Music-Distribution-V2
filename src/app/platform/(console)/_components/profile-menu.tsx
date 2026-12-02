@@ -115,6 +115,12 @@ export function ProfileMenu({ username, roleLabel }: ProfileMenuProps) {
               Platform settings
             </Link>
           </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href="/platform/settings/security">
+              <Icon name="shield-check" className="size-4 shrink-0" />
+              Security &amp; 2FA
+            </Link>
+          </DropdownMenuItem>
           <form action={logoutAction}>
             <SignOutButton menuItem />
           </form>

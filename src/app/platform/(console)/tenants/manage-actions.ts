@@ -12,9 +12,12 @@
  */
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { disableTenantUserTwoFactor } from "@/lib/auth/two-factor-service";
 import type { PlatformPermissionKey } from "@/lib/authz/catalog";
 import { authorizePlatformAction } from "@/lib/authz/platform";
+import { getControlDb } from "@/lib/db/control";
 import { clientIpFromForwardedFor } from "@/lib/platform-auth/rate-limit";
+import { openTenantDatabase } from "@/lib/workspace/context";
 import { MAX_PROFILE_IMAGE_BYTES } from "@/lib/storage/image";
 import {
   checkTenantDatabaseHealth,
@@ -351,4 +354,60 @@ export async function checkTenantStorageHealthAction(
   tenantId: unknown,
 ): Promise<TenantHealthCheckActionResult> {
   return runHealthCheckAction(tenantId, checkTenantStorageHealth);
+}
+
+/**
+ * Description: Disable Two-Factor Authentication for a tenant's Primary Master Administrator during lockout recovery.
+ * Input: Untrusted tenant ID string.
+ * Output: `{ ok: true }` or safe authorization / readiness failure.
+ * Use case: Reset 2FA action on `/platform/tenants/[id]` (`platform.tenants.credentials`).
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function resetTenantMasterTwoFactorAction(
+  tenantId: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const authorization = await authorizeActor("platform.tenants.credentials");
+  if (!authorization.ok) return { ok: false, error: authorization.error };
+  const { actor } = authorization;
+
+  const id     = text(tenantId);
+  const tenant = await getControlDb().tenant.findUnique({
+    where: { id },
+    select: { id: true, schemaStatus: true },
+  });
+  if (!tenant) {
+    return { ok: false, error: "Tenant not found." };
+  }
+  if (tenant.schemaStatus !== "current") {
+    return { ok: false, error: "Tenant database is not ready yet." };
+  }
+
+  try {
+    const tenantDb = await openTenantDatabase(tenant.id);
+    const primary  = await tenantDb.user.findFirst({
+      where: { customerId: null, isPrimary: true },
+      select: { id: true, twoFactorEnabled: true },
+    });
+    if (!primary) {
+      return { ok: false, error: "Primary tenant administrator was not found." };
+    }
+    await disableTenantUserTwoFactor(tenantDb, primary.id);
+    await getControlDb().auditEvent.create({
+      data: {
+        actorType: "super_admin",
+        actorId: actor.ownerId,
+        tenantId: tenant.id,
+        action: "tenant.master_two_factor_reset",
+        targetType: "tenant",
+        targetId: tenant.id,
+        ipAddress: actor.ipAddress,
+      },
+    });
+    revalidateTenant(id);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Could not reach the tenant database to reset 2FA." };
+  }
 }

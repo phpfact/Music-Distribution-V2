@@ -786,10 +786,30 @@ describe("hidden navigation never opens the backend", () => {
 const SESSION_ONLY_ACTIONS: Record<string, readonly string[]> = {
   "platform/actions.ts": ["logoutAction", "platformFingerprintAction"],
   "platform/login/actions.ts": ["loginAction"],
+  "platform/login/2fa/actions.ts": ["verifyPlatformTwoFactorAction", "logoutPendingPlatformTwoFactorAction"],
   "platform/(console)/settings/appearance/actions.ts": ["refreshAppearanceAction"],
+  "platform/(console)/settings/security/actions.ts": [
+    "startSelfPlatformTwoFactorAction",
+    "confirmSelfPlatformTwoFactorAction",
+    "cancelSelfPlatformTwoFactorAction",
+    "disableSelfPlatformTwoFactorAction",
+  ],
   "(workspace)/login/actions.ts": ["workspaceLoginAction"],
+  "(workspace)/login/2fa/actions.ts": ["verifyWorkspaceTwoFactorAction", "logoutPendingWorkspaceTwoFactorAction"],
   "(workspace)/tenant/actions.ts": ["tenantLogoutAction", "tenantFingerprintAction"],
+  "(workspace)/tenant/settings/security/actions.ts": [
+    "startSelfTenantTwoFactorAction",
+    "confirmSelfTenantTwoFactorAction",
+    "cancelSelfTenantTwoFactorAction",
+    "disableSelfTenantTwoFactorAction",
+  ],
   "(workspace)/customer/(portal)/actions.ts": ["customerLogoutAction", "customerFingerprintAction", "saveCustomerAppearanceAction"],
+  "(workspace)/customer/(portal)/settings/security/actions.ts": [
+    "startSelfCustomerTwoFactorAction",
+    "confirmSelfCustomerTwoFactorAction",
+    "cancelSelfCustomerTwoFactorAction",
+    "disableSelfCustomerTwoFactorAction",
+  ],
   "(workspace)/customer/(public)/registration/actions.ts": ["requestReviewAction", "applicantLogoutAction"],
   "(workspace)/customer/(public)/signup/actions.ts": ["signupAction"],
 };

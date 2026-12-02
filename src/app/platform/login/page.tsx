@@ -1,11 +1,19 @@
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { CaptchaChallengeData } from "@/components/auth/captcha-field";
+import { CAPTCHA_BIND_COOKIE } from "@/app/api/auth/captcha/route";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { createCaptchaChallenge } from "@/lib/auth/captcha";
+import { getIpBlockStatus } from "@/lib/auth/ip-blocker";
 import { getPlatformSession } from "@/lib/platform-auth/dal";
 import { PASSWORD_MAX_LENGTH } from "@/lib/platform-auth/password";
+import { clientIpFromForwardedFor } from "@/lib/platform-auth/rate-limit";
 import { USERNAME_MAX_LENGTH } from "@/lib/platform-auth/username";
 import { Icon } from "../(console)/_components/icons";
 import { LoginForm } from "./login-form";
+
+export const dynamic = "force-dynamic";
 
 const CAPABILITIES = [
   {
@@ -39,6 +47,34 @@ const CAPABILITIES = [
  */
 export default async function PlatformLoginPage() {
   if (await getPlatformSession()) redirect("/platform/dashboard");
+
+  const cookieStore = await cookies();
+  const bindingId   = cookieStore.get(CAPTCHA_BIND_COOKIE)?.value ?? null;
+  const clientIp    = clientIpFromForwardedFor((await headers()).get("x-forwarded-for"));
+
+  let initialCaptcha: CaptchaChallengeData = { challengeToken: "", imageDataUrl: "" };
+  try {
+    const challenge = await createCaptchaChallenge("platform", { bindingId });
+    initialCaptcha  = { challengeToken: challenge.challengeToken, imageDataUrl: challenge.imageDataUrl };
+  } catch {
+    // Allow page to mount even if CAPTCHA backend momentarily stalls; form refresh handles retry.
+  }
+
+  let initialBlock = {
+    blocked: false,
+    attemptsLeft: 3,
+    blockedUntilMs: null as number | null,
+  };
+  try {
+    const status = await getIpBlockStatus("platform", clientIp);
+    initialBlock = {
+      blocked: status.blocked,
+      attemptsLeft: status.attemptsLeft,
+      blockedUntilMs: status.blockedUntilMs,
+    };
+  } catch {
+    // Fail-closed still applies inside submit action.
+  }
 
   return (
     <main className="grid min-h-dvh bg-canvas text-fg lg:grid-cols-2">
@@ -103,7 +139,12 @@ export default async function PlatformLoginPage() {
 
             {/* Password limits stay server-side: their source loads the native hashing library. */}
             <CardContent className="px-6 pb-6">
-              <LoginForm usernameMaxLength={USERNAME_MAX_LENGTH} passwordMaxLength={PASSWORD_MAX_LENGTH} />
+              <LoginForm
+                usernameMaxLength={USERNAME_MAX_LENGTH}
+                passwordMaxLength={PASSWORD_MAX_LENGTH}
+                initialCaptcha={initialCaptcha}
+                initialBlockState={initialBlock}
+              />
             </CardContent>
 
             <Separator />

@@ -69,6 +69,20 @@ export default async function PlatformOwnersPage({ searchParams }: PageProps) {
     listRoleFilterOptions(actor, query.role),
   ]);
 
+  const filterControl = (
+    <DateRangeFilter
+      basePath={binding.list}
+      from={dateRange.from}
+      to={dateRange.to}
+      preservedParams={{
+        q: query.q || undefined,
+        status: query.status !== "all" ? query.status : undefined,
+        role: query.role || undefined,
+      }}
+      ariaLabel="Filter Platform Owners by date range"
+    />
+  );
+
   const addButton = permissions.create ? (
     <Button asChild>
       <Link href={`${binding.list}/new`}>
@@ -76,14 +90,21 @@ export default async function PlatformOwnersPage({ searchParams }: PageProps) {
         Add Platform Owner
       </Link>
     </Button>
-  ) : undefined;
+  ) : null;
+
+  const headerActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      {filterControl}
+      {addButton}
+    </div>
+  );
 
   const frame = {
     gutterClassName: binding.gutterClassName,
     eyebrow: binding.eyebrow,
     title: "Platform Owners",
     description: "Manage all platform owners and assign granular roles with Role-Based Access Control (RBAC).",
-    actions: addButton,
+    actions: headerActions,
     notice,
   };
 
@@ -112,17 +133,6 @@ export default async function PlatformOwnersPage({ searchParams }: PageProps) {
                 </p>
               ) : null}
             </div>
-            <DateRangeFilter
-              basePath={binding.list}
-              from={dateRange.from}
-              to={dateRange.to}
-              preservedParams={{
-                q: query.q || undefined,
-                status: query.status !== "all" ? query.status : undefined,
-                role: query.role || undefined,
-              }}
-              ariaLabel="Filter Platform Owners by date range"
-            />
           </div>
           <SubUsersSummary
             counts={summary.data}

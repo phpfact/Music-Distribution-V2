@@ -140,6 +140,7 @@ export const PLATFORM_NAV_SECTIONS: readonly PlatformNavSection[] = [
         status: "available",
         children: [
           { label: "Appearance", href: "/platform/settings/appearance", icon: "sun" },
+          { label: "Security & 2FA", href: "/platform/settings/security", icon: "shield-check" },
           { label: "Modules", href: "/platform/settings/modules", icon: "layout-grid", permission: "platform.modules.manage" },
           { label: "Notifications", href: "/platform/settings/notifications", icon: "bell", permission: "platform.notifications.settings" },
         ],

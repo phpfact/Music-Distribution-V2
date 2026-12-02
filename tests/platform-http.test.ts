@@ -39,8 +39,8 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 // The signed-in dashboard's heading. The username is no longer part of it (it
 // is sensitive), and the login page's "Welcome back." is a paragraph, not an h1.
 const WELCOME = "Welcome back</h1>";
-const INVALID_CREDENTIALS = "Invalid username or password.";
-const RATE_LIMITED = "Too many sign-in attempts. Try again later.";
+const INVALID_CREDENTIALS = "Invalid email/username or password.";
+const RATE_LIMITED = "3 attempts exhausted.";
 
 const USERNAME = `e2e-${randomBytes(8).toString("hex")}`;
 const PASSWORD = `e2e-${randomBytes(18).toString("base64url")}`;
@@ -136,6 +136,8 @@ function formWith(html: string, marker: string): string {
 type SignInOptions = {
   username?: string;
   password?: string;
+  captchaAnswer?: string;
+  captchaToken?: string;
   ip: string;
   /** A session cookie the browser already holds. */
   session?: string;
@@ -146,8 +148,8 @@ type SignInOptions = {
 
 /**
  * Loads the login page and posts its form the way a browser without
- * JavaScript does: every hidden field of the server-rendered form, plus the
- * two visible ones, as multipart/form-data to the same URL.
+ * JavaScript does: every hidden field of the server-rendered form, plus a valid
+ * backend CAPTCHA test challenge unless overridden, as multipart/form-data.
  */
 async function signIn(options: SignInOptions): Promise<Response> {
   const path = options.path ?? LOGIN_PATH;
@@ -158,7 +160,18 @@ async function signIn(options: SignInOptions): Promise<Response> {
   expect(hidden.map(([name]) => name)).toContain("$ACTION_KEY");
 
   const body = new FormData();
-  for (const [name, value] of hidden) body.append(name, value);
+  for (const [name, value] of hidden) {
+    if (name === "captchaToken") continue;
+    body.append(name, value);
+  }
+  if (options.captchaToken !== undefined) {
+    body.set("captchaToken", options.captchaToken);
+    body.set("captchaAnswer", options.captchaAnswer ?? "");
+  } else {
+    const cap = await loginKeys().createTestCaptcha("platform", "Ab3kP7");
+    body.set("captchaToken", cap.challengeToken);
+    body.set("captchaAnswer", options.captchaAnswer ?? cap.answer);
+  }
   body.append("username", options.username ?? USERNAME);
   body.append("password", options.password ?? PASSWORD);
 
@@ -340,9 +353,8 @@ describe("signing in", () => {
     expect(html).not.toContain(WRONG_PASSWORD);
     expect(html).not.toContain(PASSWORD);
     expect(await ownerSessions()).toHaveLength(0);
-    // The attempt was counted for this test's address, as sent in X-Forwarded-For.
-    expect(await loginKeys().count(LoginKeys.ipKey(ip))).toBe(1);
-    expect(await loginKeys().count(LoginKeys.usernameKey(USERNAME))).toBe(1);
+    // The attempt was counted for this test's address in the progressive IP blocker.
+    expect(await loginKeys().ipBlockGroupFailures("platform", ip)).toBe(1);
   });
 
   it("[R6] an unknown username: the same message as a wrong password", async () => {
@@ -368,17 +380,17 @@ describe("signing in", () => {
 
     const response = await signIn({ ip, username: "", password: "" });
 
-    const html = await expectLoginFailure(response, "Enter your username.");
+    const html = await expectLoginFailure(response, "Enter your email address or username.");
     expect(html).toContain("Enter your password.");
     expect(html).not.toContain(INVALID_CREDENTIALS);
-    expect(await loginKeys().count(LoginKeys.ipKey(ip))).toBeNull();
+    expect(await loginKeys().ipBlockGroupFailures("platform", ip)).toBe(0);
   });
 
   it("[R7] only the password empty: its message, and the username stays in the field", async () => {
     const response = await signIn({ ip: await newIp(), password: "" });
 
     const html = await expectLoginFailure(response, "Enter your password.");
-    expect(html).not.toContain("Enter your username.");
+    expect(html).not.toContain("Enter your email address or username.");
     const form = formWith(html, 'name="username"');
     const usernameInput = inputNamed(form, "username");
     expect(usernameInput && attribute(usernameInput, "value")).toBe(USERNAME);
@@ -391,7 +403,7 @@ describe("signing in", () => {
   it("[R7] only the username empty: its message alone", async () => {
     const response = await signIn({ ip: await newIp(), username: "   " });
 
-    const html = await expectLoginFailure(response, "Enter your username.");
+    const html = await expectLoginFailure(response, "Enter your email address or username.");
     expect(html).not.toContain("Enter your password.");
     expect(html).not.toContain(PASSWORD);
   });
@@ -412,9 +424,9 @@ describe("signing in", () => {
     }
   });
 
-  it("rate limit: after 5 wrong attempts the correct password is refused too", async () => {
+  it("rate limit: after 3 wrong attempts the correct password is refused too", async () => {
     const ip = await newIp();
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       await expectLoginFailure(await signIn({ ip, password: WRONG_PASSWORD }), INVALID_CREDENTIALS);
     }
 

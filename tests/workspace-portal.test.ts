@@ -206,12 +206,12 @@ describe("sign-in", () => {
 
   it("refuses wrong, unknown and other-tenant credentials the same way", async () => {
     const wrong = await authenticateWorkspaceUser(wsA, { identifier: tenantA.adminUsername, password: "Wrong-password-123" }, ip());
-    expect(wrong).toStrictEqual({ ok: false, reason: "invalid_credentials" });
+    expect(wrong).toMatchObject({ ok: false, reason: "invalid_credentials" });
     const unknown = await authenticateWorkspaceUser(wsA, { identifier: "nobody-here", password: "Whatever-123456" }, ip());
-    expect(unknown).toStrictEqual({ ok: false, reason: "invalid_credentials" });
+    expect(unknown).toMatchObject({ ok: false, reason: "invalid_credentials" });
     // Tenant B's admin cannot sign in on tenant A's domain.
     const crossTenant = await authenticateWorkspaceUser(wsA, { identifier: tenantB.adminUsername, password: tenantB.adminPassword }, ip());
-    expect(crossTenant).toStrictEqual({ ok: false, reason: "invalid_credentials" });
+    expect(crossTenant).toMatchObject({ ok: false, reason: "invalid_credentials" });
   });
 
   it("validates missing fields without counting an attempt", async () => {
@@ -226,14 +226,19 @@ describe("sign-in", () => {
     });
   });
 
-  it("rate-limits repeated failures per identifier", async () => {
-    const results: string[] = [];
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      const result = await authenticateWorkspaceUser(wsA, { identifier: "limit-me", password: "Wrong-password-1" }, ip());
-      results.push(result.ok ? "ok" : result.reason);
-    }
-    expect(results.slice(0, 5).every((reason) => reason === "invalid_credentials")).toBe(true);
-    expect(results[5]).toBe("rate_limited");
+  it("applies progressive 3-attempt IP blocking cleanly on repeated failures", async () => {
+    const testIp = ip();
+    const fail1 = await authenticateWorkspaceUser(wsA, { identifier: "limit-me", password: "Wrong-password-1" }, testIp);
+    expect(fail1).toMatchObject({ ok: false, reason: "invalid_credentials", remainingAttempts: 2, blocked: false });
+
+    const fail2 = await authenticateWorkspaceUser(wsA, { identifier: "limit-me", password: "Wrong-password-1" }, testIp);
+    expect(fail2).toMatchObject({ ok: false, reason: "invalid_credentials", remainingAttempts: 1, blocked: false });
+
+    const fail3 = await authenticateWorkspaceUser(wsA, { identifier: "limit-me", password: "Wrong-password-1" }, testIp);
+    expect(fail3).toMatchObject({ ok: false, reason: "invalid_credentials", remainingAttempts: 0, blocked: true });
+
+    const blockedAttempt = await authenticateWorkspaceUser(wsA, { identifier: "limit-me", password: "Wrong-password-1" }, testIp);
+    expect(blockedAttempt).toMatchObject({ ok: false, reason: "rate_limited", remainingAttempts: 0 });
   });
 });
 
@@ -293,8 +298,8 @@ describe("customer sign-up and approval", () => {
     expect(registration).toMatchObject({ status: "approved", userId: user.id, reviewedByType: "tenant_user" });
 
     const login = await authenticateWorkspaceUser(wsA, { identifier: form.email, password: form.password }, ip());
-    expect(login).toMatchObject({ ok: true, destination: "customer" });
-    if (!login.ok) return;
+    expect(login).toMatchObject({ ok: true, requiresTwoFactor: false, destination: "customer" });
+    if (!login.ok || login.requiresTwoFactor) return;
     expect(await validateUserSession(wsA.db, tenantA.id, "customer", login.token)).toMatchObject({
       id: user.id,
       role: { systemKey: "master_customer" },
@@ -334,8 +339,8 @@ describe("customer sign-up and approval", () => {
 
     // Logging in with the rejected password opens only the limited status session.
     const login = await authenticateWorkspaceUser(wsA, { identifier: form.username, password: form.password }, ip());
-    expect(login).toMatchObject({ ok: true, destination: "registration" });
-    if (!login.ok) return;
+    expect(login).toMatchObject({ ok: true, requiresTwoFactor: false, destination: "registration" });
+    if (!login.ok || login.requiresTwoFactor) return;
     expect(await validateUserSession(wsA.db, tenantA.id, "customer", login.token)).toBeNull();
     const applicant = await validateRegistrationSession(wsA.db, tenantA.id, login.token);
     expect(applicant).toMatchObject({ registrationId: id, status: "rejected", rejectionReason: "Missing artist links" });
@@ -355,7 +360,7 @@ describe("customer sign-up and approval", () => {
     const reviewer = ownerActor(await adminId(wsA, tenantA));
     await approveRegistration(wsA.db, tenantA.id, id, reviewer, null);
     const login = await authenticateWorkspaceUser(wsA, { identifier: form.username, password: form.password }, ip());
-    if (!login.ok) throw new Error("approved customer could not sign in");
+    if (!login.ok || login.requiresTwoFactor) throw new Error("approved customer could not sign in");
 
     expect(await setCustomerAccountStatus(wsA.db, tenantA.id, id, "suspend", reviewer, null)).toStrictEqual({ ok: true });
     expect(await setCustomerAccountStatus(wsA.db, tenantA.id, id, "suspend", reviewer, null)).toMatchObject({ problem: "already_reviewed" });
@@ -392,7 +397,7 @@ describe("customer sign-up and approval", () => {
     expect(await authenticateWorkspaceUser(wsA, { identifier: user.username, password }, ip())).toEqual({ ok: false, reason: "suspended" });
     expect(await wsA.db.userSession.count({ where: { userId: user.id } })).toBe(0);
     // An incorrect password still reveals neither parent nor child status.
-    expect(await authenticateWorkspaceUser(wsA, { identifier: user.username, password: "incorrect-password" }, ip())).toEqual({ ok: false, reason: "invalid_credentials" });
+    expect(await authenticateWorkspaceUser(wsA, { identifier: user.username, password: "incorrect-password" }, ip())).toMatchObject({ ok: false, reason: "invalid_credentials" });
   });
 
   it("counts and lists registrations at the database level", async () => {

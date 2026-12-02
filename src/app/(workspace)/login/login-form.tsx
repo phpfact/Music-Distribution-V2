@@ -1,8 +1,14 @@
 "use client";
 
-import { ArrowRight, CircleAlert, Info } from "lucide-react";
+import { ArrowRight, Info } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useActionState, useEffect, useId, useRef, useState } from "react";
+import { AuthSecurityAlert, useIpBlockCountdown } from "@/components/auth/auth-security-alert";
+import {
+  CaptchaField,
+  type CaptchaChallengeData,
+  type CaptchaFieldHandle,
+} from "@/components/auth/captcha-field";
 import { PasswordInput, SensitiveInput } from "@/components/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -20,21 +26,25 @@ const initialState: WorkspaceLoginState = { identifier: "" };
 
 type Field = keyof LoginFieldErrors;
 
+type LoginFormProps = {
+  initialCaptcha: CaptchaChallengeData;
+  initialBlockState: {
+    blocked: boolean;
+    attemptsLeft: number;
+    blockedUntilMs: number | null;
+  };
+};
+
 /**
- * Description: Render the shared tenant-portal sign-in form.
- * Input: None.
- * Output: A native Server Action form (works without JavaScript) with the masked
- *   "Username or email" field (eye button), the password with show/hide,
- *   errors under each field, a form alert/notice and a pending "Signing in…" button.
- * Use case: /login. Fields validate on blur and while an error is shown; an
- *   invalid form is not sent and the first invalid field is scrolled into view
- *   and focused. The server validates everything again.
+ * Description: Render the shared Tenant and Customer login form with backend CAPTCHA and progressive IP blocking.
+ * Input: Initial backend CAPTCHA challenge and server IP block status.
+ * Output: Accessible login form enforcing CAPTCHA verification before credentials submission.
+ * Use case: `/login` for tenant staff, customers, and registration applicants.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
- * Last modified: 2026-10-15
+ * Last modified: 2026-12-02
  */
-export function LoginForm() {
-  // Passing the Server Action to the form keeps it working without JavaScript.
+export function LoginForm({ initialCaptcha, initialBlockState }: LoginFormProps) {
   const [state, formAction, pending] = useActionState(workspaceLoginAction, initialState);
 
   const id                = useId();
@@ -45,34 +55,51 @@ export function LoginForm() {
 
   const identifierRef = useRef<HTMLInputElement>(null);
   const passwordRef   = useRef<HTMLInputElement>(null);
+  const captchaRef    = useRef<CaptchaFieldHandle>(null);
 
-  // Client errors (blur/typing/submit) and the last attempt's server errors.
-  const [clientErrors, setClientErrors] = useState<LoginFieldErrors>({});
-  const [serverErrors, setServerErrors] = useState<LoginFieldErrors>(state.fieldErrors ?? {});
-  const [handledState, setHandledState] = useState(state);
+  const [captcha, setCaptcha]                       = useState<CaptchaChallengeData>(initialCaptcha);
+  const [clientCaptchaError, setClientCaptchaError] = useState<string | undefined>();
+  const [serverCaptchaError, setServerCaptchaError] = useState<string | undefined>(state.captchaError);
+  const [clientErrors, setClientErrors]             = useState<LoginFieldErrors>({});
+  const [serverErrors, setServerErrors]             = useState<LoginFieldErrors>(state.fieldErrors ?? {});
+  const [handledState, setHandledState]             = useState(state);
 
-  // A new Server Action result, handled once while rendering.
   if (state !== handledState) {
     setHandledState(state);
     setServerErrors(state.fieldErrors ?? {});
+    setServerCaptchaError(state.captchaError);
     setClientErrors({});
+    setClientCaptchaError(undefined);
+    if (state.nextCaptcha) {
+      setCaptcha(state.nextCaptcha);
+    }
   }
+
+  const effectiveBlockedUntilMs =
+    state.blockedUntilMs !== undefined ? state.blockedUntilMs : initialBlockState.blockedUntilMs;
+  const effectiveAttemptsLeft =
+    state.remainingAttempts !== undefined ? state.remainingAttempts : initialBlockState.attemptsLeft;
+
+  const blockSecondsLeft = useIpBlockCountdown(effectiveBlockedUntilMs);
+  const isBlocked        = blockSecondsLeft > 0;
 
   const identifierError = clientErrors.identifier ?? serverErrors.identifier;
   const passwordError   = clientErrors.password ?? serverErrors.password;
+  const captchaError    = clientCaptchaError ?? serverCaptchaError;
 
-  // After a failed attempt: focus the first field with an error, else the password.
   useEffect(() => {
     if (state === initialState) return;
     if (state.fieldErrors?.identifier) identifierRef.current?.focus();
+    else if (state.fieldErrors?.password) passwordRef.current?.focus();
+    else if (state.captchaError) captchaRef.current?.clearAndFocus();
     else passwordRef.current?.focus();
   }, [state]);
 
   /**
-   * Description: Check one field with the shared rules.
-   * Input: The field and the current values of both inputs.
-   * Output: That field's error message, or undefined.
-   * Use case: Blur and typing validation.
+   * Description: Evaluate validation feedback for one workspace login input.
+   * Input: Target field name.
+   * Output: Error string or undefined.
+   * Use case: Blur and live correction validation.
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-15
    * Last modified: 2026-10-15
@@ -86,9 +113,9 @@ export function LoginForm() {
   }
 
   /**
-   * Description: Store (or clear) one field's client error and drop its old server error.
-   * Input: The field and its message (undefined when valid).
-   * Output: Updated error state.
+   * Description: Apply client error state and dismiss any stale server error on that field.
+   * Input: Field key and error text.
+   * Output: Updated React error state.
    * Use case: validateOnBlur and validateWhileTyping.
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-15
@@ -100,25 +127,24 @@ export function LoginForm() {
   }
 
   /**
-   * Description: Validate a field when it loses focus (trims the identifier first).
-   * Input: The field and its input element.
-   * Output: The field's error shown or cleared.
-   * Use case: onBlur of both inputs.
+   * Description: Validate field when leaving input and trim whitespace around identifier.
+   * Input: Field key and input element.
+   * Output: Updated validation error state.
+   * Use case: onBlur handlers.
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-15
    * Last modified: 2026-10-15
    */
   function validateOnBlur(field: Field, input: HTMLInputElement) {
-    // Spaces around a username or email are meaningless: remove them in place.
     if (field === "identifier") input.value = input.value.trim();
     setFieldError(field, fieldError(field));
   }
 
   /**
-   * Description: Re-validate a field while the visitor corrects it.
-   * Input: The field.
-   * Output: The error updates as soon as the value becomes valid.
-   * Use case: onChange, only while the field shows an error.
+   * Description: Re-validate input dynamically once an error has surfaced.
+   * Input: Field key.
+   * Output: Clears error as soon as valid.
+   * Use case: onChange handlers.
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-15
    * Last modified: 2026-10-15
@@ -129,49 +155,62 @@ export function LoginForm() {
   }
 
   /**
-   * Description: Block an invalid sign-in before the request is sent.
-   * Input: The submit event.
-   * Output: Nothing for a valid form (the Server Action runs); otherwise the
-   *   request is cancelled, errors are shown and the first invalid field is
-   *   scrolled into view and focused.
-   * Use case: The form's onSubmit.
+   * Description: Prevent invalid, duplicate, or IP-blocked submissions before calling Server Action.
+   * Input: Form submit event.
+   * Output: Focuses first invalid field on failure, or lets submission proceed.
+   * Use case: Form onSubmit.
    * Author: Mr. Sachin Sharma
    * Created: 2026-10-15
-   * Last modified: 2026-10-15
+   * Last modified: 2026-12-02
    */
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    if (pending || isBlocked) {
+      event.preventDefault();
+      return;
+    }
+
     const identifierInput = identifierRef.current;
     const passwordInput   = passwordRef.current;
     if (!identifierInput || !passwordInput) return;
 
-    // Step 1: the identifier never carries stray spaces.
     identifierInput.value = identifierInput.value.trim();
 
-    // Step 2: both fields with the same rules as the server.
-    const found = validateLoginFields({ identifier: identifierInput.value, password: passwordInput.value });
-    if (!found.identifier && !found.password) {
+    const found      = validateLoginFields({ identifier: identifierInput.value, password: passwordInput.value });
+    const capInput   = event.currentTarget.elements.namedItem("captchaAnswer") as HTMLInputElement | null;
+    const capMissing = !capInput || capInput.value.trim().length === 0;
+
+    if (!found.identifier && !found.password && !capMissing) {
       setClientErrors({});
+      setClientCaptchaError(undefined);
       return;
     }
 
-    // Step 3: invalid — do not send; show the errors and focus the first one.
     event.preventDefault();
     setClientErrors(found);
     setServerErrors({});
-    const first        = found.identifier ? identifierInput : passwordInput;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    first.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
-    first.focus({ preventScroll: true });
+    if (capMissing) {
+      setClientCaptchaError("Enter the security CAPTCHA characters.");
+    }
+
+    if (found.identifier) {
+      identifierInput.scrollIntoView({ block: "center" });
+      identifierInput.focus({ preventScroll: true });
+    } else if (found.password) {
+      passwordInput.scrollIntoView({ block: "center" });
+      passwordInput.focus({ preventScroll: true });
+    } else {
+      captchaRef.current?.focus();
+    }
   }
 
   return (
     <form action={formAction} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
-      {state.formError ? (
-        <Alert variant="destructive">
-          <CircleAlert aria-hidden="true" />
-          <AlertDescription>{state.formError}</AlertDescription>
-        </Alert>
-      ) : null}
+      <AuthSecurityAlert
+        error={state.formError}
+        remainingAttempts={effectiveAttemptsLeft}
+        blockedUntilMs={effectiveBlockedUntilMs}
+      />
+
       {state.formNotice ? (
         <Alert role="status">
           <Info aria-hidden="true" />
@@ -183,7 +222,6 @@ export function LoginForm() {
         <Label htmlFor={identifierId}>
           Username or email <span aria-hidden="true" className="text-destructive">*</span>
         </Label>
-        {/* Usernames and emails are sensitive: masked until the eye button reveals them. */}
         <SensitiveInput
           ref={identifierRef}
           id={identifierId}
@@ -193,6 +231,7 @@ export function LoginForm() {
           maxLength={LOGIN_IDENTIFIER_MAX_LENGTH}
           defaultValue={state.identifier}
           autoFocus
+          disabled={isBlocked}
           aria-required="true"
           hasError={Boolean(identifierError)}
           aria-describedby={identifierError ? identifierErrorId : undefined}
@@ -202,7 +241,7 @@ export function LoginForm() {
           className="h-11 px-3.5 text-base"
         />
         {identifierError ? (
-          <p id={identifierErrorId} className="text-sm text-destructive">
+          <p id={identifierErrorId} role="alert" className="text-sm text-destructive">
             {identifierError}
           </p>
         ) : null}
@@ -218,6 +257,7 @@ export function LoginForm() {
           name="password"
           autoComplete="current-password"
           maxLength={WORKSPACE_PASSWORD_MAX_LENGTH}
+          disabled={isBlocked}
           aria-required="true"
           aria-describedby={passwordError ? passwordErrorId : undefined}
           hasError={Boolean(passwordError)}
@@ -227,14 +267,32 @@ export function LoginForm() {
           className="h-11 px-3.5 text-base"
         />
         {passwordError ? (
-          <p id={passwordErrorId} className="text-sm text-destructive">
+          <p id={passwordErrorId} role="alert" className="text-sm text-destructive">
             {passwordError}
           </p>
         ) : null}
       </div>
 
-      {/* Disabled while signing in, so a second click cannot send a duplicate request. */}
-      <Button type="submit" disabled={pending} aria-busy={pending || undefined} className="mt-1 h-11 w-full">
+      <CaptchaField
+        ref={captchaRef}
+        scope="tenant"
+        challenge={captcha}
+        onChallengeChange={setCaptcha}
+        error={captchaError}
+        disabled={pending || isBlocked}
+        onClearError={() => {
+          setClientCaptchaError(undefined);
+          setServerCaptchaError(undefined);
+        }}
+        onClientBlurEmpty={() => setClientCaptchaError("Enter the security CAPTCHA characters.")}
+      />
+
+      <Button
+        type="submit"
+        disabled={pending || isBlocked}
+        aria-busy={pending || undefined}
+        className="mt-1 h-11 w-full"
+      >
         {pending ? <Spinner /> : null}
         {pending ? "Signing in…" : "Log in"}
         {pending ? null : <ArrowRight aria-hidden="true" />}

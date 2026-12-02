@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { ExternalLink } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -38,16 +40,10 @@ import { Icon, type IconName } from "../_components/icons";
 import { Notice } from "../_components/notice";
 import { PageHeader } from "../_components/page-header";
 import { SectionedLayout, type SecondaryMenuItem } from "../_components/secondary-menu";
-import { SensitiveValue } from "../_components/sensitive-value";
 import { StatCard } from "../_components/stat-card";
-import { StatusBadge } from "../_components/status-badge";
 import { FOCUS_RING } from "../_components/styles";
 import { getNavItem } from "../navigation";
-import {
-  DatabaseStateBadge,
-  DomainStatusBadge,
-  ExistingDatabaseTag,
-} from "./_components/badges";
+import { DomainStatusBadge } from "./_components/badges";
 import { tenantListDetails, tenantSummaryDetails } from "./_components/count-details-content";
 import {
   TenantListResults,
@@ -60,7 +56,7 @@ import {
 } from "./_components/tenant-flash";
 import { TenantHealthCell } from "./_components/tenant-health-cell";
 import { TenantToolbar } from "./_components/tenant-toolbar";
-import { formatDate } from "./format";
+import { formatDate, safeTenantWebsiteUrl } from "./format";
 import {
   pageRowRange,
   tenantListHref,
@@ -108,15 +104,42 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
     login: access.can("platform.tenants.login"),
   };
   const canCreate = access.can("platform.tenants.create");
-  const params    = await searchParams;
-  const query     = parseTenantListQuery(params);
-  const dateRange = { from: query.from ?? "", to: query.to ?? "" };
-  const rangeLabel = formatDateRangeSummary(dateRange);
-  const notice    = tenantNoticeMessage(params.notice);
+  const params      = await searchParams;
+  const query       = parseTenantListQuery(params);
+  const dateRange   = { from: query.from ?? "", to: query.to ?? "" };
+  const rangeLabel  = formatDateRangeSummary(dateRange);
+  const notice      = tenantNoticeMessage(params.notice);
+  const reqHeaders  = await headers();
+  const requestMeta = {
+    host: reqHeaders.get("host"),
+    forwardedProto: reqHeaders.get("x-forwarded-proto"),
+  };
   const [summary, list] = await Promise.all([
     loadTenantSummary(dateRange),
     listTenants(query),
   ]);
+
+  const filterControl = (
+    <DateRangeFilter
+      basePath={TENANTS_PATH}
+      from={dateRange.from}
+      to={dateRange.to}
+      preservedParams={{
+        q: query.q || undefined,
+        status: query.status !== "all" ? query.status : undefined,
+      }}
+      ariaLabel="Filter tenants by date range"
+    />
+  );
+
+  const createButton = canCreate ? (
+    <Button asChild variant="default">
+      <Link href={NEW_TENANT_PATH}>
+        <Icon name="plus" className="size-4" />
+        Create Tenant
+      </Link>
+    </Button>
+  ) : null;
 
   return (
     <TenantFlashProvider>
@@ -126,14 +149,10 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
           title="Tenant Management"
           description="Create, review and manage the tenants registered on the platform."
           actions={
-            canCreate ? (
-              <Button asChild variant="default">
-                <Link href={NEW_TENANT_PATH}>
-                  <Icon name="plus" className="size-4" />
-                  Create tenant
-                </Link>
-              </Button>
-            ) : undefined
+            <div className="flex flex-wrap items-center gap-2">
+              {filterControl}
+              {createButton}
+            </div>
           }
         />
 
@@ -153,16 +172,6 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
                   </p>
                 ) : null}
               </div>
-              <DateRangeFilter
-                basePath={TENANTS_PATH}
-                from={dateRange.from}
-                to={dateRange.to}
-                preservedParams={{
-                  q: query.q || undefined,
-                  status: query.status !== "all" ? query.status : undefined,
-                }}
-                ariaLabel="Filter tenants by date range"
-              />
             </div>
             {/* Real figures only: when they can't be read, each card says so.
                 Every figure opens the exact tenants it counts. */}
@@ -236,7 +245,13 @@ export default async function PlatformTenantsPage({ searchParams }: PageProps) {
             <TenantListTransition>
               <TenantToolbar q={query.q} status={query.status} />
               <TenantListResults>
-                <TenantResults list={list} query={query} can={can} canCreate={canCreate} />
+                <TenantResults
+                  list={list}
+                  query={query}
+                  can={can}
+                  canCreate={canCreate}
+                  requestMeta={requestMeta}
+                />
               </TenantListResults>
             </TenantListTransition>
           </Card>
@@ -322,11 +337,13 @@ function TenantResults({
   query,
   can,
   canCreate,
+  requestMeta,
 }: {
   list: TenantListPage;
   query: TenantListQuery;
   can: TenantRowPermissions;
   canCreate: boolean;
+  requestMeta: { host: string | null; forwardedProto: string | null };
 }) {
   const filtered = query.q !== "" || query.status !== "all" || hasDateRangeFilter(query);
 
@@ -356,7 +373,7 @@ function TenantResults({
             <Button asChild variant="default">
               <Link href={NEW_TENANT_PATH}>
                 <Icon name="plus" className="size-4" />
-                Create tenant
+                Create Tenant
               </Link>
             </Button>
           ) : null
@@ -385,11 +402,11 @@ function TenantResults({
 
   return (
     <>
-      <TenantTable rows={list.rows} can={can} />
+      <TenantTable rows={list.rows} can={can} requestMeta={requestMeta} />
       <ul className="grid gap-4 px-5 pt-5 md:grid-cols-2 xl:hidden">
         {list.rows.map((row) => (
           <li key={row.id}>
-            <TenantCard row={row} can={can} />
+            <TenantCard row={row} can={can} requestMeta={requestMeta} />
           </li>
         ))}
       </ul>
@@ -423,37 +440,75 @@ function avatarSrc(row: {
  * Created: 2026-10-14
  * Last modified: 2026-10-15
  */
-function TenantStatusCell({ row }: { row: TenantListRow }) {
-  const reason = row.status === "suspended" ? row.statusReason : null;
+/**
+ * Description: Render one tenant domain label as a safe external link opening in a new tab when verified valid.
+ * Input: Raw domain host and console request context.
+ * Output: Anchor opening in a new tab or plain safe text fallback if invalid URL.
+ * Use case: DomainCell.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+function SafeDomainLink({
+  host,
+  requestMeta,
+  muted = false,
+}: {
+  host: string | null;
+  requestMeta: { host: string | null; forwardedProto: string | null };
+  muted?: boolean;
+}) {
+  if (!host) return <span className="text-fg-subtle">—</span>;
+  const safeHref = safeTenantWebsiteUrl(host, requestMeta);
+  if (!safeHref) {
+    return (
+      <span className={muted ? "text-fg-muted [overflow-wrap:anywhere]" : "text-fg [overflow-wrap:anywhere]"}>
+        {host}
+      </span>
+    );
+  }
+
   return (
-    <span title={reason ?? undefined}>
-      <StatusBadge status={row.status} />
-      {reason ? <span className="sr-only">. Reason: {reason}</span> : null}
-    </span>
+    <a
+      href={safeHref}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline [overflow-wrap:anywhere] ${FOCUS_RING}`}
+    >
+      <span>{host}</span>
+      <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+    </a>
   );
 }
 
 /**
- * Description: Show a tenant's domains.
- * Input: The row.
- * Output: The subdomain host and the custom host with its pending state (hosts wrap
- *   at natural break points).
+ * Description: Show the tenant's domains as clickable external website links when valid.
+ * Input: One directory row and request metadata for URL building.
+ * Output: Subdomain link and active custom domain link opening in new tabs.
  * Use case: TenantTable and TenantCard.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-15
+ * Last modified: 2026-12-02
  */
-function DomainCell({ row }: { row: TenantListRow }) {
+function DomainCell({
+  row,
+  requestMeta,
+}: {
+  row: TenantListRow;
+  requestMeta: { host: string | null; forwardedProto: string | null };
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-fg [overflow-wrap:anywhere]">
-        {row.subdomainHost ?? "—"}
-      </span>
+      <SafeDomainLink host={row.subdomainHost} requestMeta={requestMeta} />
       {row.customDomain ? (
-        <span className="flex flex-wrap items-center gap-1.5 text-fg-muted">
-          <span className="[overflow-wrap:anywhere]">
-            {row.customDomain.host}
-          </span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          {row.customDomain.status === "active" ? (
+            <SafeDomainLink host={row.customDomain.host} requestMeta={requestMeta} muted />
+          ) : (
+            <span className="text-fg-muted [overflow-wrap:anywhere]">
+              {row.customDomain.host}
+            </span>
+          )}
           {row.customDomain.status !== "active" ? (
             <DomainStatusBadge status={row.customDomain.status} compact />
           ) : null}
@@ -464,40 +519,22 @@ function DomainCell({ row }: { row: TenantListRow }) {
 }
 
 /**
- * Description: Render the tenant's email and phone, each masked behind an eye button.
+ * Description: Render the tenant's complete email and phone without masking.
  * Input: One directory row.
- * Output: The masked email and, when stored, the masked phone number.
- * Use case: The Contact column of the directory table (sensitive data rule).
+ * Output: Unmasked email and phone number.
+ * Use case: Contact column of TenantTable.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-15
- * Last modified: 2026-10-15
+ * Last modified: 2026-12-02
  */
 function ContactCell({ row }: { row: TenantListRow }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <SensitiveValue value={row.email} noun="email" monospace={false} />
+    <div className="flex min-w-0 flex-col gap-0.5 text-sm">
+      <span className="text-fg [overflow-wrap:anywhere]">{row.email}</span>
       {row.phone ? (
-        <SensitiveValue value={row.phone} noun="phone number" monospace={false} className="text-fg-subtle" />
+        <span className="font-mono text-xs text-fg-subtle">{row.phone}</span>
       ) : null}
     </div>
-  );
-}
-
-/**
- * Description: Show a tenant's database state.
- * Input: The row.
- * Output: The database state badge and the Existing tag.
- * Use case: TenantTable and TenantCard.
- * Author: Mr. Sachin Sharma
- * Created: 2026-10-14
- * Last modified: 2026-10-15
- */
-function DatabaseCell({ row }: { row: TenantListRow }) {
-  return (
-    <span className="flex flex-wrap items-center gap-1.5">
-      <DatabaseStateBadge state={row.databaseState} />
-      {row.databaseMode === "existing" ? <ExistingDatabaseTag /> : null}
-    </span>
   );
 }
 
@@ -522,16 +559,23 @@ const TH = "px-4 py-3.5 text-[11px] font-semibold tracking-wide";
 const TD = "px-4 py-4 align-middle whitespace-normal";
 
 /**
- * Description: Render the directory as a table (xl and up).
- * Input: The rows of the page and the owner's row permissions (edit, suspend).
- * Output: Tenant, Contact (masked), Domain, Database, Status, Health and Actions columns.
- *   Below xl the seven columns would only fit by scrolling sideways, so cards are used.
+ * Description: Render the directory table without Database or Status columns.
+ * Input: Page rows, owner permissions, and console request metadata.
+ * Output: Tenant, Contact, Domain, Health, and Actions columns.
  * Use case: TenantResults.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-02
  */
-function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermissions }) {
+function TenantTable({
+  rows,
+  can,
+  requestMeta,
+}: {
+  rows: TenantListRow[];
+  can: TenantRowPermissions;
+  requestMeta: { host: string | null; forwardedProto: string | null };
+}) {
   return (
     <div
       tabIndex={0}
@@ -539,7 +583,7 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
       aria-label="Tenants table"
       className="hidden overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:block"
     >
-      <Table className="w-full min-w-[66rem] text-left text-xs">
+      <Table className="w-full min-w-[54rem] text-left text-xs">
         <TableCaption className="sr-only">Tenants, newest first</TableCaption>
         <TableHeader className="border-y border-line bg-surface-2/60 text-fg-muted">
           <TableRow>
@@ -551,12 +595,6 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
             </TableHead>
             <TableHead scope="col" className={TH}>
               Domain
-            </TableHead>
-            <TableHead scope="col" className={TH}>
-              Database
-            </TableHead>
-            <TableHead scope="col" className={TH}>
-              Status
             </TableHead>
             <TableHead scope="col" className={TH}>
               Health
@@ -575,7 +613,6 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
               <TableCell className={`${TD} max-w-52`}>
                 <div className="flex items-center gap-3">
                   <Avatar name={row.name} src={avatarSrc(row)} size="sm" />
-                  {/* Name and creation date; the admin username is a credential and is not listed. */}
                   <div className="min-w-0">
                     <Link
                       href={`${TENANTS_PATH}/${row.id}`}
@@ -590,17 +627,10 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
                 </div>
               </TableCell>
               <TableCell className={`${TD} max-w-60`}>
-                {/* Contact details are sensitive: masked until the eye button is used. */}
                 <ContactCell row={row} />
               </TableCell>
               <TableCell className={`${TD} max-w-64`}>
-                <DomainCell row={row} />
-              </TableCell>
-              <TableCell className={TD}>
-                <DatabaseCell row={row} />
-              </TableCell>
-              <TableCell className={TD}>
-                <TenantStatusCell row={row} />
+                <DomainCell row={row} requestMeta={requestMeta} />
               </TableCell>
               <TableCell className={TD}>
                 <TenantHealthCell
@@ -633,15 +663,23 @@ function TenantTable({ rows, can }: { rows: TenantListRow[]; can: TenantRowPermi
 }
 
 /**
- * Description: Render one tenant as a card (below xl).
- * Input: The row and the owner's row permissions.
- * Output: The same data as a table row (contact details masked), two per row from md.
+ * Description: Render one tenant card below xl cleanly without Database or Status columns.
+ * Input: Row, owner permissions, and console request metadata.
+ * Output: Accessible card with unmasked Contact, clickable Domain, Health, and Three Dots menu.
  * Use case: TenantResults.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-16
+ * Last modified: 2026-12-02
  */
-function TenantCard({ row, can }: { row: TenantListRow; can: TenantRowPermissions }) {
+function TenantCard({
+  row,
+  can,
+  requestMeta,
+}: {
+  row: TenantListRow;
+  can: TenantRowPermissions;
+  requestMeta: { host: string | null; forwardedProto: string | null };
+}) {
   return (
     <Card
       role="article"
@@ -651,7 +689,6 @@ function TenantCard({ row, can }: { row: TenantListRow; can: TenantRowPermission
       <CardContent className="flex flex-col gap-5 p-4">
         <div className="flex items-start gap-3">
           <Avatar name={row.name} src={avatarSrc(row)} />
-          {/* Name only: the admin username is a credential and is not listed. */}
           <div className="min-w-0 flex-1 self-center">
             <Link
               href={`${TENANTS_PATH}/${row.id}`}
@@ -660,28 +697,30 @@ function TenantCard({ row, can }: { row: TenantListRow; can: TenantRowPermission
               {row.name}
             </Link>
           </div>
-          <TenantStatusCell row={row} />
+          <TenantRowActions
+            tenantId={row.id}
+            tenantName={row.name}
+            status={row.status}
+            canOpenTenant={
+              row.status === "active" &&
+              row.databaseState === "ready" &&
+              row.subdomainHost !== null
+            }
+            can={can}
+          />
         </div>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
           <dt className="text-fg-muted">Email</dt>
-          <dd className="min-w-0">
-            <SensitiveValue value={row.email} noun="email" monospace={false} />
-          </dd>
+          <dd className="min-w-0 text-fg [overflow-wrap:anywhere]">{row.email}</dd>
           {row.phone ? (
             <>
               <dt className="text-fg-muted">Phone</dt>
-              <dd className="min-w-0">
-                <SensitiveValue value={row.phone} noun="phone number" monospace={false} />
-              </dd>
+              <dd className="min-w-0 font-mono text-fg">{row.phone}</dd>
             </>
           ) : null}
           <dt className="text-fg-muted">Domain</dt>
           <dd className="min-w-0">
-            <DomainCell row={row} />
-          </dd>
-          <dt className="text-fg-muted">Database</dt>
-          <dd className="min-w-0">
-            <DatabaseCell row={row} />
+            <DomainCell row={row} requestMeta={requestMeta} />
           </dd>
           <dt className="text-fg-muted">Health</dt>
           <dd className="min-w-0">
@@ -699,19 +738,6 @@ function TenantCard({ row, can }: { row: TenantListRow; can: TenantRowPermission
             <CreatedCell row={row} />
           </dd>
         </dl>
-        <div className="border-t border-line pt-4">
-          <TenantRowActions
-            tenantId={row.id}
-            tenantName={row.name}
-            status={row.status}
-            canOpenTenant={
-              row.status === "active" &&
-              row.databaseState === "ready" &&
-              row.subdomainHost !== null
-            }
-            can={can}
-          />
-        </div>
       </CardContent>
     </Card>
   );

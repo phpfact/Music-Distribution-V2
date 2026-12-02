@@ -131,3 +131,8 @@ The isolated navigation branch passes `npm run typecheck`, `npm run lint`, and `
   `permission`, privilege filtering (`filterNavSections` drops empty sections
   when `platform.tenants.view` is absent), topbar breadcrumbs, dashboard quick
   access, and tenant module logic remain unchanged.
+
+## Default-Collapsed Expandable Sidebar & Security Settings (2026-12-02)
+
+- Updated `src/app/platform/(console)/_components/sidebar.tsx` so all expandable sidebar menus (`Notifications`, `Settings`, etc.) start collapsed by default (`useState<Record<string, boolean>>({})`) on initial load, login, refresh, and route navigation, expanding/collapsing strictly on user click via Radix/Shadcn `<Collapsible>`.
+- Added `/platform/settings/security` ("Security (2FA)") to Settings navigation and account profile menu (`navigation.ts`, `profile-menu.tsx`).

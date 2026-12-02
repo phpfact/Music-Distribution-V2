@@ -14,6 +14,14 @@
  */
 import type { RbacStatusFilter } from "@/components/rbac/list-href";
 import type { RbacActionResult, RecordsResult, SubUserFormState, SubUserRowView, UserStatusChange } from "@/components/rbac/types";
+import { headers } from "next/headers";
+import {
+  beginPlatformOwnerTwoFactorSetup,
+  cancelPlatformOwnerTwoFactorSetup,
+  confirmAndEnablePlatformOwnerTwoFactor,
+  disablePlatformOwnerTwoFactor,
+  type TwoFactorSetupChallenge,
+} from "@/lib/auth/two-factor-service";
 import {
   handleCreateSubUser,
   handleDeleteSubUser,
@@ -22,8 +30,11 @@ import {
   handleUpdateSubUser,
 } from "@/lib/authz/management-actions";
 import { storeFor } from "@/lib/authz/stores";
+import { POLICY_DENIAL_MESSAGES } from "@/lib/authz/policy";
 import { getRoleDetails } from "@/lib/authz/role-service";
-import { updateSubUser } from "@/lib/authz/sub-user-service";
+import { getSubUserEditModel, updateSubUser } from "@/lib/authz/sub-user-service";
+import { getControlDb } from "@/lib/db/control";
+import { clientIpFromForwardedFor } from "@/lib/platform-auth/rate-limit";
 import { revalidatePath } from "next/cache";
 import { authorizePlatformActor, PLATFORM_RBAC_PATHS } from "../rbac-actor";
 
@@ -234,4 +245,152 @@ export async function loadPlatformOwnerDetailsAction(userId: string): Promise<{
       role: roleDetails,
     },
   };
+}
+
+/**
+ * Description: Authorize Platform Owner Edit Page 2FA management for a manageable sub-owner target.
+ * Input: Target Platform Owner ID.
+ * Output: Authorized actor + target label, or refusal error string.
+ * Use case: Shared RBAC gate across Platform Owner Edit Page 2FA actions.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+async function authorizeTargetPlatformTwoFactorEdit(userId: string): Promise<
+  | { ok: true; actorId: string; targetId: string; accountLabel: string }
+  | { ok: false; error: string }
+> {
+  const authorization = await authorizePlatformActor("platform.users.edit");
+  if (!authorization.ok) return { ok: false, error: authorization.error };
+
+  const editModel = await getSubUserEditModel(authorization.actor, userId);
+  if (!editModel.ok || !editModel.data.manageable) {
+    return {
+      ok: false,
+      error: editModel.ok
+        ? POLICY_DENIAL_MESSAGES[editModel.data.manageableReason ?? "out_of_scope"]
+        : editModel.error,
+    };
+  }
+
+  const target = editModel.data.user;
+  return {
+    ok: true,
+    actorId: authorization.actor.userId,
+    targetId: target.id,
+    accountLabel: target.email ?? target.username ?? target.fullName,
+  };
+}
+
+/**
+ * Description: Generate a pending TOTP setup QR code for a manageable Platform Owner from Edit Page.
+ * Input: Target Platform Owner userId.
+ * Output: Setup challenge payload (QR data URL & temporary key) or authorization error.
+ * Use case: Edit Platform Owner 2FA Management card.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function startPlatformOwnerTwoFactorAction(
+  userId: string,
+): Promise<{ ok: true; setup: TwoFactorSetupChallenge } | { ok: false; error: string }> {
+  const gate = await authorizeTargetPlatformTwoFactorEdit(userId);
+  if (!gate.ok) return { ok: false, error: gate.error };
+
+  try {
+    const setup = await beginPlatformOwnerTwoFactorSetup({
+      ownerId: gate.targetId,
+      accountLabel: gate.accountLabel,
+    });
+    return { ok: true, setup };
+  } catch {
+    return { ok: false, error: "Could not start 2FA setup right now." };
+  }
+}
+
+/**
+ * Description: Verify setup OTP and activate 2FA for a manageable Platform Owner from Edit Page.
+ * Input: Target Platform Owner userId and submitted 6-digit OTP code.
+ * Output: Activation result (`ok: true` or error message).
+ * Use case: Edit Platform Owner 2FA Management card.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function confirmPlatformOwnerTwoFactorAction(
+  userId: string,
+  otpCode: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await authorizeTargetPlatformTwoFactorEdit(userId);
+  if (!gate.ok) return { ok: false, error: gate.error };
+
+  const result = await confirmAndEnablePlatformOwnerTwoFactor({
+    ownerId: gate.targetId,
+    otpCode,
+  });
+  if (!result.ok) return { ok: false, error: result.error };
+
+  const clientIp = clientIpFromForwardedFor((await headers()).get("x-forwarded-for"));
+  await getControlDb().auditEvent.create({
+    data: {
+      actorType: "super_admin",
+      actorId: gate.actorId,
+      action: "platform_owner.two_factor_enabled",
+      targetType: "platform_owner",
+      targetId: gate.targetId,
+      ipAddress: clientIp === "unknown" ? null : clientIp,
+    },
+  });
+
+  revalidatePath(`${PLATFORM_RBAC_PATHS.users}/${gate.targetId}/edit`);
+  revalidatePath(PLATFORM_RBAC_PATHS.users);
+  return { ok: true };
+}
+
+/**
+ * Description: Cancel an unverified pending 2FA setup on a manageable Platform Owner record.
+ * Input: Target Platform Owner userId.
+ * Output: None.
+ * Use case: Edit Platform Owner 2FA setup cancellation.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function cancelPlatformOwnerTwoFactorAction(userId: string): Promise<void> {
+  const gate = await authorizeTargetPlatformTwoFactorEdit(userId);
+  if (!gate.ok) return;
+  await cancelPlatformOwnerTwoFactorSetup(gate.targetId);
+}
+
+/**
+ * Description: Disable active 2FA on a manageable Platform Owner record with full authorization checks.
+ * Input: Target Platform Owner userId.
+ * Output: `{ ok: true }` or authorization refusal.
+ * Use case: Edit Platform Owner 2FA Management card.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function disablePlatformOwnerTwoFactorAction(
+  userId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await authorizeTargetPlatformTwoFactorEdit(userId);
+  if (!gate.ok) return { ok: false, error: gate.error };
+
+  await disablePlatformOwnerTwoFactor(gate.targetId);
+  const clientIp = clientIpFromForwardedFor((await headers()).get("x-forwarded-for"));
+  await getControlDb().auditEvent.create({
+    data: {
+      actorType: "super_admin",
+      actorId: gate.actorId,
+      action: "platform_owner.two_factor_disabled",
+      targetType: "platform_owner",
+      targetId: gate.targetId,
+      ipAddress: clientIp === "unknown" ? null : clientIp,
+    },
+  });
+
+  revalidatePath(`${PLATFORM_RBAC_PATHS.users}/${gate.targetId}/edit`);
+  revalidatePath(PLATFORM_RBAC_PATHS.users);
+  return { ok: true };
 }

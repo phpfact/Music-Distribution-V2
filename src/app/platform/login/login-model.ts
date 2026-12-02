@@ -19,7 +19,7 @@ export type LoginClientErrors = Partial<Record<LoginField, string>>;
 export type LoginLimits = { usernameMaxLength: number; passwordMaxLength: number };
 
 // The same wording as the server's field errors (src/lib/platform-auth/login.ts).
-export const USERNAME_REQUIRED = "Enter your username.";
+export const USERNAME_REQUIRED = "Enter your email address or username.";
 export const PASSWORD_REQUIRED = "Enter your password.";
 
 /**

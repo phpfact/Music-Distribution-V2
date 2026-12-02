@@ -63,7 +63,12 @@ export function AppSidebar({ config, logoutAction, ...props }: AppSidebarProps) 
         <NavSecondary items={config.navSecondary} className="mt-auto" />
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={config.user} appearanceHref={config.appearanceHref} logoutAction={logoutAction} />
+        <NavUser
+          user={config.user}
+          appearanceHref={config.appearanceHref}
+          securityHref={config.securityHref}
+          logoutAction={logoutAction}
+        />
       </SidebarFooter>
     </Sidebar>
   );

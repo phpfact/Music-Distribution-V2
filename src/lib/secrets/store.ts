@@ -15,7 +15,9 @@ export type SecretPurpose =
   | "tenant_database_password"
   | "tenant_storage_secret"
   | "email_smtp_password"
-  | "push_firebase_service_account";
+  | "push_firebase_service_account"
+  | "platform_owner_totp_active"
+  | "platform_owner_totp_pending";
 
 /** The application's client or an interactive transaction on it. */
 type SecretsDb = Pick<ControlDb, "secret">;

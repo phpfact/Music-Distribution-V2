@@ -15,11 +15,21 @@
 import type { RbacStatusFilter } from "@/components/rbac/list-href";
 import type { RbacActionResult, RecordsResult, SubUserFormState, SubUserRowView, UserStatusChange } from "@/components/rbac/types";
 import {
+  beginTenantUserTwoFactorSetup,
+  cancelTenantUserTwoFactorSetup,
+  confirmAndEnableTenantUserTwoFactor,
+  disableTenantUserTwoFactor,
+  type TwoFactorSetupChallenge,
+} from "@/lib/auth/two-factor-service";
+import {
   handleCreateSubUser,
   handleLoadSubUserRecords,
   handleSetSubUserStatus,
   handleUpdateSubUser,
 } from "@/lib/authz/management-actions";
+import { getSubUserEditModel } from "@/lib/authz/sub-user-service";
+import { requireCustomer } from "@/lib/workspace/guards";
+import { revalidatePath } from "next/cache";
 import { authorizeCustomerActor, CUSTOMER_RBAC_PATHS } from "../rbac-actor";
 
 /**
@@ -80,4 +90,127 @@ export async function updateSubCustomerAction(userId: string, _state: SubUserFor
  */
 export async function setSubCustomerStatusAction(userId: string, change: UserStatusChange): Promise<RbacActionResult> {
   return handleSetSubUserStatus(() => authorizeCustomerActor("customer.sub_customers.suspend"), userId, change, CUSTOMER_RBAC_PATHS);
+}
+
+/**
+ * Description: Authorize Sub-Customer 2FA management on Edit Page within main customer scope.
+ * Input: Target Sub-Customer userId.
+ * Output: Scoped CustomerArea + target metadata or authorization refusal.
+ * Use case: Shared RBAC gate across Sub-Customer Edit Page 2FA actions.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+async function authorizeSubCustomerTwoFactorEdit(userId: string) {
+  const authorization = await authorizeCustomerActor("customer.sub_customers.edit");
+  if (!authorization.ok) return { ok: false as const, error: authorization.error };
+
+  const editModel = await getSubUserEditModel(authorization.actor, userId);
+  if (!editModel.ok || !editModel.data.manageable) {
+    return {
+      ok: false as const,
+      error: editModel.ok ? "You are not permitted to modify this sub-customer's 2FA." : editModel.error,
+    };
+  }
+
+  const area = await requireCustomer();
+  const target = editModel.data.user;
+  return {
+    ok: true as const,
+    area,
+    targetId: target.id,
+    accountLabel: target.email ?? target.username ?? target.fullName,
+  };
+}
+
+/**
+ * Description: Start pending TOTP setup for a manageable Sub-Customer from Edit Page.
+ * Input: Sub-Customer userId.
+ * Output: QR provisioning payload or refusal error.
+ * Use case: `/customer/sub-customers/[id]/edit`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function startSubCustomerTwoFactorAction(
+  userId: string,
+): Promise<{ ok: true; setup: TwoFactorSetupChallenge } | { ok: false; error: string }> {
+  const gate = await authorizeSubCustomerTwoFactorEdit(userId);
+  if (!gate.ok) return { ok: false, error: gate.error };
+
+  try {
+    const setup = await beginTenantUserTwoFactorSetup({
+      tenantDb: gate.area.db,
+      tenantId: gate.area.tenant.id,
+      userId: gate.targetId,
+      accountLabel: gate.accountLabel,
+      issuer: gate.area.tenant.name,
+    });
+    return { ok: true, setup };
+  } catch {
+    return { ok: false, error: "Could not start 2FA setup right now." };
+  }
+}
+
+/**
+ * Description: Verify setup OTP and activate 2FA for a manageable Sub-Customer.
+ * Input: Sub-Customer userId and 6-digit OTP code.
+ * Output: Activation result (`ok: true` or error).
+ * Use case: `/customer/sub-customers/[id]/edit`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function confirmSubCustomerTwoFactorAction(
+  userId: string,
+  otpCode: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await authorizeSubCustomerTwoFactorEdit(userId);
+  if (!gate.ok) return { ok: false, error: gate.error };
+
+  const res = await confirmAndEnableTenantUserTwoFactor({
+    tenantDb: gate.area.db,
+    tenantId: gate.area.tenant.id,
+    userId: gate.targetId,
+    otpCode,
+  });
+  if (!res.ok) return { ok: false, error: res.error };
+
+  revalidatePath(`${CUSTOMER_RBAC_PATHS.users}/${gate.targetId}/edit`);
+  return { ok: true };
+}
+
+/**
+ * Description: Cancel incomplete pending 2FA setup for a manageable Sub-Customer.
+ * Input: Sub-Customer userId.
+ * Output: None.
+ * Use case: `/customer/sub-customers/[id]/edit`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function cancelSubCustomerTwoFactorAction(userId: string): Promise<void> {
+  const gate = await authorizeSubCustomerTwoFactorEdit(userId);
+  if (!gate.ok) return;
+  await cancelTenantUserTwoFactorSetup(gate.area.db, gate.targetId);
+}
+
+/**
+ * Description: Disable active 2FA for a manageable Sub-Customer account.
+ * Input: Sub-Customer userId.
+ * Output: `{ ok: true }` or authorization refusal.
+ * Use case: `/customer/sub-customers/[id]/edit`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-02
+ * Last modified: 2026-12-02
+ */
+export async function disableSubCustomerTwoFactorAction(
+  userId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await authorizeSubCustomerTwoFactorEdit(userId);
+  if (!gate.ok) return { ok: false, error: gate.error };
+
+  await disableTenantUserTwoFactor(gate.area.db, gate.targetId);
+  revalidatePath(`${CUSTOMER_RBAC_PATHS.users}/${gate.targetId}/edit`);
+  return { ok: true };
 }
