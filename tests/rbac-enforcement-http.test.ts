@@ -164,11 +164,13 @@ describe("an owner whose role has every platform privilege", () => {
     expect(response.status).toBe(200);
   });
 
-  it("the sidebar lists Tenant Management, Sub-Platform Owners and the Modules setting", async () => {
+  it("the sidebar lists Tenant Management, Sub-Platform Owners and the collapsed Settings group", async () => {
     const response = await get("/platform/dashboard", allowedToken);
     expect(response.body).toContain('href="/platform/tenants"');
     expect(response.body).toContain('href="/platform/users"');
-    expect(response.body).toContain('href="/platform/settings/modules"');
+    // Expandable menus (Settings, Notifications) start collapsed by default on initial render.
+    expect(response.body).toContain(">Settings</span>");
+    expect(response.body).not.toContain('href="/platform/settings/modules"');
   });
 });
 

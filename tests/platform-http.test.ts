@@ -332,9 +332,9 @@ describe("signing in", () => {
     expect(sessions[0]?.token_hash).not.toBe(cookie.value);
     expect(JSON.stringify(sessions)).not.toContain(cookie.value);
 
-    // A successful sign-in clears the username counter; the address counter stays.
+    // A successful sign-in clears both the username and progressive IP failure tracking.
     expect(await loginKeys().count(LoginKeys.usernameKey(USERNAME))).toBeNull();
-    expect(await loginKeys().count(LoginKeys.ipKey(ip))).toBe(1);
+    expect(await loginKeys().ipBlockGroupFailures("platform", ip)).toBe(0);
   });
 
   it("[R5] the username is matched trimmed and case-insensitively", async () => {
@@ -426,9 +426,11 @@ describe("signing in", () => {
 
   it("rate limit: after 3 wrong attempts the correct password is refused too", async () => {
     const ip = await newIp();
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      await expectLoginFailure(await signIn({ ip, password: WRONG_PASSWORD }), INVALID_CREDENTIALS);
-    }
+    // Attempts 1 and 2 fail with generic credentials error and decrement remaining attempts.
+    await expectLoginFailure(await signIn({ ip, password: WRONG_PASSWORD }), INVALID_CREDENTIALS);
+    await expectLoginFailure(await signIn({ ip, password: WRONG_PASSWORD }), INVALID_CREDENTIALS);
+    // Attempt 3 exhausts the 3-attempt group and immediately triggers the 1m IP block.
+    await expectLoginFailure(await signIn({ ip, password: WRONG_PASSWORD }), RATE_LIMITED);
 
     const response = await signIn({ ip });
 

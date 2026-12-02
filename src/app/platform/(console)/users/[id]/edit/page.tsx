@@ -48,7 +48,7 @@ export default async function EditPlatformOwnerPage({ params }: PageProps) {
   ]);
 
   if (!modelResult.ok) {
-    if (modelResult.reason === "validation") notFound();
+    if (modelResult.reason === "not_found") notFound();
     return (
       <ScreenFrame
         gutterClassName={binding.gutterClassName}
