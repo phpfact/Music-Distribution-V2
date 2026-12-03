@@ -559,28 +559,25 @@ export async function acknowledgeMessagesDelivered(
 
     if (eligible.length === 0) return [];
 
-    for (const msg of eligible) {
-      await tx.supportMessageReceipt.upsert({
-        where: {
-          messageId_recipientType_recipientUserId: {
-            messageId: msg.id,
-            recipientType: identity.participantType,
-            recipientUserId: identity.userId,
-          },
-        },
-        create: {
-          id: randomUUID(),
-          messageId: msg.id,
-          ticketId,
-          recipientType: identity.participantType,
-          recipientUserId: identity.userId,
-          deliveredAt: now,
-        },
-        update: {
-          // Never overwrite existing deliveredAt.
-        },
-      });
-    }
+    const eligibleIds = eligible.map((m) => m.id);
+    const receiptIds  = eligible.map(() => randomUUID());
+
+    // Atomic set-based insert prevents P2002 races across concurrent tabs/devices.
+    await tx.$executeRaw`
+      INSERT INTO "support_message_receipts"
+        ("id", "message_id", "ticket_id", "recipient_type", "recipient_user_id", "delivered_at", "created_at", "updated_at")
+      SELECT
+        t.r_id,
+        t.m_id,
+        ${ticketId}::uuid,
+        ${identity.participantType}::"support_participant_type",
+        ${identity.userId}::uuid,
+        ${now},
+        ${now},
+        ${now}
+      FROM unnest(${receiptIds}::uuid[], ${eligibleIds}::uuid[]) AS t(r_id, m_id)
+      ON CONFLICT ("message_id", "recipient_type", "recipient_user_id") DO NOTHING
+    `;
 
     const toPromote = eligible.filter((m) => m.deliveryState === "sent").map((m) => m.id);
     if (toPromote.length > 0) {
@@ -649,29 +646,28 @@ export async function markTicketConversationRead(
     const ids = unread.map((u) => u.id);
     if (ids.length === 0) return [];
 
-    for (const msgId of ids) {
-      await tx.supportMessageReceipt.upsert({
-        where: {
-          messageId_recipientType_recipientUserId: {
-            messageId: msgId,
-            recipientType: identity.participantType,
-            recipientUserId: identity.userId,
-          },
-        },
-        create: {
-          id: randomUUID(),
-          messageId: msgId,
-          ticketId,
-          recipientType: identity.participantType,
-          recipientUserId: identity.userId,
-          deliveredAt: now,
-          readAt: now,
-        },
-        update: {
-          readAt: now,
-        },
-      });
-    }
+    const receiptIds = ids.map(() => randomUUID());
+
+    // Atomic set-based upsert guarantees concurrent reads never hit P2002 or clobber timestamps.
+    await tx.$executeRaw`
+      INSERT INTO "support_message_receipts"
+        ("id", "message_id", "ticket_id", "recipient_type", "recipient_user_id", "delivered_at", "read_at", "created_at", "updated_at")
+      SELECT
+        t.r_id,
+        t.m_id,
+        ${ticketId}::uuid,
+        ${identity.participantType}::"support_participant_type",
+        ${identity.userId}::uuid,
+        ${now},
+        ${now},
+        ${now},
+        ${now}
+      FROM unnest(${receiptIds}::uuid[], ${ids}::uuid[]) AS t(r_id, m_id)
+      ON CONFLICT ("message_id", "recipient_type", "recipient_user_id") DO UPDATE SET
+        "delivered_at" = COALESCE("support_message_receipts"."delivered_at", EXCLUDED."delivered_at"),
+        "read_at"      = COALESCE("support_message_receipts"."read_at", EXCLUDED."read_at"),
+        "updated_at"   = EXCLUDED."updated_at"
+    `;
 
     // Ensure delivered_at is populated where null, then promote to read.
     await tx.supportMessage.updateMany({

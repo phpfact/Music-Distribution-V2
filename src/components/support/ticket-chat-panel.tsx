@@ -110,6 +110,7 @@ export function TicketChatPanel({
   onTicketMutated?: () => void;
 }) {
   const rt        = useSupportRealtime();
+  const { sendFrame, subscribeTicketRoom, seedPresence } = rt;
   const apiBase   = `/${panel}/api/support`;
   const inputId   = useId();
   const dialogId  = useId();
@@ -140,9 +141,9 @@ export function TicketChatPanel({
 
   useEffect(() => {
     if (counterpart?.actorKey) {
-      rt.seedPresence({ [counterpart.actorKey]: counterpart.isOnline });
+      seedPresence({ [counterpart.actorKey]: counterpart.isOnline });
     }
-  }, [counterpart?.actorKey, counterpart?.isOnline, rt]);
+  }, [counterpart?.actorKey, counterpart?.isOnline, seedPresence]);
 
   const scrollToBottom = useCallback((smooth = true) => {
     const el = viewportRef.current;
@@ -161,14 +162,14 @@ export function TicketChatPanel({
 
   const markAsRead = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
-    if (rt.sendFrame({ type: "ack_read", ticketId })) {
+    if (sendFrame({ type: "ack_read", ticketId })) {
       return;
     }
     await fetch(`${apiBase}/tickets/${ticketId}/read`, {
       method: "POST",
       credentials: "same-origin",
     }).catch(() => undefined);
-  }, [apiBase, rt, ticketId]);
+  }, [apiBase, sendFrame, ticketId]);
 
   useEffect(() => {
     void markAsRead();
@@ -306,9 +307,9 @@ export function TicketChatPanel({
   });
 
   useEffect(() => {
-    const unsub = rt.subscribeTicketRoom(ticketId, (ev) => handleRoomEvent(ev));
+    const unsub = subscribeTicketRoom(ticketId, (ev) => handleRoomEvent(ev));
     return unsub;
-  }, [rt, ticketId]);
+  }, [subscribeTicketRoom, ticketId]);
 
   useEffect(() => {
     const dlg = lightboxRef.current;

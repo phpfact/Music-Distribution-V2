@@ -35,8 +35,11 @@ if [ ! -f "$stamp" ] || [ "$(cat "$stamp")" != "$(manifest_hash)" ]; then
 fi
 
 # The Prisma clients are generated code and git-ignored, so a fresh checkout
-# has none. Generating takes about a second and needs no database.
-echo "[dev] Generating Prisma clients..."
-npm run --silent db:generate
+# has none. Secondary dev containers (e.g. `ws`) skip regenerating once `app`
+# has generated them so Turbopack's file watcher never sees churn on startup.
+if [ "${SKIP_DEV_DB_GENERATE:-false}" != "true" ] || [ ! -f src/generated/prisma/control/client.ts ] || [ ! -f src/generated/prisma/tenant/client.ts ]; then
+  echo "[dev] Generating Prisma clients..."
+  npm run --silent db:generate
+fi
 
 exec "$@"

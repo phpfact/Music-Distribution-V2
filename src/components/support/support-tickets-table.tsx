@@ -98,13 +98,14 @@ export function SupportTicketsTable({
   };
   currentFilters: SupportTicketTableFilters;
 }) {
-  const router = useRouter();
-  const rt     = useOptionalSupportRealtime();
-  const timer  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const router                = useRouter();
+  const rt                    = useOptionalSupportRealtime();
+  const subscribeGlobalEvents = rt?.subscribeGlobalEvents;
+  const timer                 = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!rt) return;
-    return rt.subscribeGlobalEvents((ev) => {
+    if (!subscribeGlobalEvents) return;
+    return subscribeGlobalEvents((ev) => {
       if (
         ev.type === "UnreadCountUpdated" ||
         ev.type === "TicketAssigned" ||
@@ -114,7 +115,7 @@ export function SupportTicketsTable({
         timer.current = setTimeout(() => router.refresh(), 350);
       }
     });
-  }, [rt, router]);
+  }, [subscribeGlobalEvents, router]);
 
   useEffect(() => {
     return () => {

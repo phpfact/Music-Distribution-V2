@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   // without this the dev server refuses that host its hot-reload channel, and
   // pages opened there never become interactive. *.localhost covers the tenant
   // subdomains in development (PLATFORM_BASE_DOMAIN=localhost).
-  allowedDevOrigins: ["127.0.0.1", "*.localhost"],
+  allowedDevOrigins: ["127.0.0.1", "localhost", "*.localhost"],
 
   experimental: {
     serverActions: {

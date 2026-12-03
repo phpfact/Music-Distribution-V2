@@ -144,9 +144,9 @@ export function SupportRealtimeProvider({
         sendFrame({ type: "subscribe", ticketId });
       }
     } else if (event.type === "UserOnline") {
-      setPresenceMap((prev) => ({ ...prev, [event.actorKey]: true }));
+      setPresenceMap((prev) => (prev[event.actorKey] === true ? prev : { ...prev, [event.actorKey]: true }));
     } else if (event.type === "UserOffline") {
-      setPresenceMap((prev) => ({ ...prev, [event.actorKey]: false }));
+      setPresenceMap((prev) => (prev[event.actorKey] === false ? prev : { ...prev, [event.actorKey]: false }));
     } else if (event.type === "UnreadCountUpdated") {
       scheduleUnreadRefresh();
     } else if (event.type === "InboxMessagePing") {
@@ -318,7 +318,16 @@ export function SupportRealtimeProvider({
   }, []);
 
   const seedPresence = useCallback((entries: Record<string, boolean>) => {
-    setPresenceMap((prev) => ({ ...prev, ...entries }));
+    setPresenceMap((prev) => {
+      let changed = false;
+      for (const [key, val] of Object.entries(entries)) {
+        if (prev[key] !== val) {
+          changed = true;
+          break;
+        }
+      }
+      return changed ? { ...prev, ...entries } : prev;
+    });
   }, []);
 
   const value = useMemo<SupportRealtimeContextValue>(
