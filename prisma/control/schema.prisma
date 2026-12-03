@@ -266,6 +266,11 @@ model Tenant {
   invoices                 SubscriptionInvoice[]
   couponRedemptions        CouponRedemption[]
   tenantLoginTokens        PlatformTenantLoginToken[]
+  supportSettings          SupportSetting[]
+  supportCategories        SupportCategory[]
+  supportFormFields        SupportFormField[]
+  supportTickets           SupportTicket[]
+  supportAttachments       SupportAttachment[]
 
   @@index([status])
   @@index([planId])
@@ -488,6 +493,9 @@ model PlatformOwner {
   platformPushSubscriptions    PlatformPushSubscription[]     @relation("OwnerPushSubscriptions")
   createdCoupons               Coupon[]                       @relation("CouponCreatedBy")
   tenantLoginTokens            PlatformTenantLoginToken[]
+  assignedSupportTickets       SupportTicket[]                @relation("SupportTicketAssignedOwner")
+  previousSupportAssignments   SupportTicketAssignment[]      @relation("SupportAssignmentPreviousOwner")
+  newSupportAssignments        SupportTicketAssignment[]      @relation("SupportAssignmentNewOwner")
 
   @@index([roleId])
   @@index([createdAt])
@@ -1270,4 +1278,404 @@ model PlatformTenantLoginToken {
   @@index([tenantId])
   @@index([platformOwnerId])
   @@map("platform_tenant_login_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Enterprise Support Ticket & Real-Time Live Chat System (.vibe/memory/support-tickets.md)
+
+enum SupportConfigScope {
+  platform
+  tenant
+
+  @@map("support_config_scope")
+}
+
+enum SupportFieldType {
+  dropdown
+  text
+  textarea
+  number
+  date
+
+  @@map("support_field_type")
+}
+
+enum SupportTicketStatus {
+  new
+  pending
+  in_progress
+  settled
+  rejected
+
+  @@map("support_ticket_status")
+}
+
+enum SupportCreatorType {
+  tenant_admin
+  sub_tenant
+  customer
+  sub_customer
+
+  @@map("support_creator_type")
+}
+
+enum SupportParticipantType {
+  platform_owner
+  tenant_user
+  customer_user
+  system
+
+  @@map("support_participant_type")
+}
+
+enum SupportMessageType {
+  text
+  image
+  file
+  system
+
+  @@map("support_message_type")
+}
+
+enum SupportDeliveryState {
+  sent
+  delivered
+  read
+
+  @@map("support_delivery_state")
+}
+
+/// Per-scope (platform or tenant-exclusive) attachment and support settings.
+model SupportSetting {
+  id                       String                  @id @default(uuid(7)) @db.Uuid
+  scope                    SupportConfigScope
+  tenantId                 String?                 @map("tenant_id") @db.Uuid
+  tenant                   Tenant?                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  allowedImageMimeTypes    Json                    @map("allowed_image_mime_types")
+  allowedFileExtensions    Json                    @map("allowed_file_extensions")
+  maxAttachmentSizeBytes   Int                     @default(10485760) @map("max_attachment_size_bytes")
+  maxAttachmentsPerMessage Int                     @default(5) @map("max_attachments_per_message")
+  updatedByType            SupportParticipantType? @map("updated_by_type")
+  updatedById              String?                 @map("updated_by_id") @db.Uuid
+  createdAt                DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([scope, tenantId])
+  @@map("support_settings")
+}
+
+/// Dynamic support categories scoped to either Platform Owner or an individual Tenant.
+model SupportCategory {
+  id            String                  @id @default(uuid(7)) @db.Uuid
+  scope         SupportConfigScope
+  tenantId      String?                 @map("tenant_id") @db.Uuid
+  tenant        Tenant?                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name          String                  @db.VarChar(120)
+  slug          String                  @db.VarChar(120)
+  description   String?                 @db.VarChar(500)
+  isActive      Boolean                 @default(true) @map("is_active")
+  displayOrder  Int                     @default(0) @map("display_order")
+  createdByType SupportParticipantType? @map("created_by_type")
+  createdById   String?                 @map("created_by_id") @db.Uuid
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tickets SupportTicket[]
+
+  @@index([scope, tenantId, isActive, displayOrder])
+  @@map("support_categories")
+}
+
+/// Configurable ticket form fields (system dropdowns like priority/ticket_type/department
+/// and arbitrary admin-defined fields) isolated per scope/tenant.
+model SupportFormField {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  scope        SupportConfigScope
+  tenantId     String?            @map("tenant_id") @db.Uuid
+  tenant       Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fieldKey     String             @map("field_key") @db.VarChar(80)
+  label        String             @db.VarChar(120)
+  fieldType    SupportFieldType   @map("field_type")
+  isSystem     Boolean            @default(false) @map("is_system")
+  isRequired   Boolean            @default(false) @map("is_required")
+  isActive     Boolean            @default(true) @map("is_active")
+  displayOrder Int                @default(0) @map("display_order")
+  helpText     String?            @map("help_text") @db.VarChar(300)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  options     SupportFieldOption[]
+  fieldValues SupportTicketFieldValue[]
+
+  @@index([scope, tenantId, isActive, displayOrder])
+  @@map("support_form_fields")
+}
+
+/// Individual options for dropdown-type configurable fields; RESTRICT prevents deletion once referenced.
+model SupportFieldOption {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  fieldId      String           @map("field_id") @db.Uuid
+  field        SupportFormField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  label        String           @db.VarChar(120)
+  value        String           @db.VarChar(120)
+  colorTone    String?          @map("color_tone") @db.VarChar(30)
+  isDefault    Boolean          @default(false) @map("is_default")
+  isActive     Boolean          @default(true) @map("is_active")
+  displayOrder Int              @default(0) @map("display_order")
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  priorityTickets   SupportTicket[]           @relation("TicketPriorityOption")
+  ticketTypeTickets SupportTicket[]           @relation("TicketTypeOption")
+  departmentTickets SupportTicket[]           @relation("TicketDepartmentOption")
+  fieldValues       SupportTicketFieldValue[] @relation("TicketFieldValueOption")
+
+  @@index([fieldId, isActive, displayOrder])
+  @@map("support_field_options")
+}
+
+/// Atomic yearly ticket sequence generator (`SUP-YYYY-000001`).
+model SupportTicketSequence {
+  year       Int @id
+  lastNumber Int @default(0) @map("last_number")
+
+  @@map("support_ticket_sequences")
+}
+
+model SupportTicket {
+  id                        String                  @id @default(uuid(7)) @db.Uuid
+  ticketNumber              String                  @unique @map("ticket_number") @db.VarChar(32)
+  idempotencyKey            String?                 @map("idempotency_key") @db.VarChar(128)
+  tenantId                  String                  @map("tenant_id") @db.Uuid
+  tenant                    Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenantNameSnapshot        String                  @map("tenant_name_snapshot") @db.VarChar(200)
+  tenantDomainSnapshot      String                  @map("tenant_domain_snapshot") @db.VarChar(253)
+  configScope               SupportConfigScope      @map("config_scope")
+  creatorUserId             String                  @map("creator_user_id") @db.Uuid
+  creatorType               SupportCreatorType      @map("creator_type")
+  creatorArea               String                  @map("creator_area") @db.VarChar(20)
+  creatorCustomerId         String?                 @map("creator_customer_id") @db.Uuid
+  creatorParentCustomerId   String?                 @map("creator_parent_customer_id") @db.Uuid
+  creatorNameSnapshot       String                  @map("creator_name_snapshot") @db.VarChar(200)
+  creatorEmailSnapshot      String                  @map("creator_email_snapshot") @db.VarChar(320)
+  creatorPhoneSnapshot      String?                 @map("creator_phone_snapshot") @db.VarChar(32)
+  creatorRoleSnapshot       String?                 @map("creator_role_snapshot") @db.VarChar(120)
+  creatorStatusSnapshot     String                  @map("creator_status_snapshot") @db.VarChar(30)
+  subject                   String                  @db.VarChar(255)
+  description               String                  @db.Text
+  categoryId                String                  @map("category_id") @db.Uuid
+  category                  SupportCategory         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  categoryNameSnapshot      String                  @map("category_name_snapshot") @db.VarChar(120)
+  priorityOptionId          String?                 @map("priority_option_id") @db.Uuid
+  priorityOption            SupportFieldOption?     @relation("TicketPriorityOption", fields: [priorityOptionId], references: [id], onDelete: Restrict)
+  priorityNameSnapshot      String?                 @map("priority_name_snapshot") @db.VarChar(120)
+  ticketTypeOptionId        String?                 @map("ticket_type_option_id") @db.Uuid
+  ticketTypeOption          SupportFieldOption?     @relation("TicketTypeOption", fields: [ticketTypeOptionId], references: [id], onDelete: Restrict)
+  ticketTypeNameSnapshot    String?                 @map("ticket_type_name_snapshot") @db.VarChar(120)
+  departmentOptionId        String?                 @map("department_option_id") @db.Uuid
+  departmentOption          SupportFieldOption?     @relation("TicketDepartmentOption", fields: [departmentOptionId], references: [id], onDelete: Restrict)
+  departmentNameSnapshot    String?                 @map("department_name_snapshot") @db.VarChar(120)
+  status                    SupportTicketStatus     @default(new)
+  pendingReason             String?                 @map("pending_reason") @db.VarChar(1000)
+  pendingByType             SupportParticipantType? @map("pending_by_type")
+  pendingById               String?                 @map("pending_by_id") @db.Uuid
+  pendingAt                 DateTime?               @map("pending_at") @db.Timestamptz(3)
+  resolutionSummary         String?                 @map("resolution_summary") @db.VarChar(2000)
+  settledByType             SupportParticipantType? @map("settled_by_type")
+  settledById               String?                 @map("settled_by_id") @db.Uuid
+  settledByNameSnapshot     String?                 @map("settled_by_name_snapshot") @db.VarChar(200)
+  settledAt                 DateTime?               @map("settled_at") @db.Timestamptz(3)
+  rejectionReason           String?                 @map("rejection_reason") @db.VarChar(2000)
+  rejectedByType            SupportParticipantType? @map("rejected_by_type")
+  rejectedById              String?                 @map("rejected_by_id") @db.Uuid
+  rejectedByNameSnapshot    String?                 @map("rejected_by_name_snapshot") @db.VarChar(200)
+  rejectedAt                DateTime?               @map("rejected_at") @db.Timestamptz(3)
+  reopenRequestedAt         DateTime?               @map("reopen_requested_at") @db.Timestamptz(3)
+  reopenRequestReason       String?                 @map("reopen_request_reason") @db.VarChar(1000)
+  reopenRequestedById       String?                 @map("reopen_requested_by_id") @db.Uuid
+  reopenRequestedByName     String?                 @map("reopen_requested_by_name") @db.VarChar(200)
+  assignedOwnerId           String?                 @map("assigned_owner_id") @db.Uuid
+  assignedOwner             PlatformOwner?          @relation("SupportTicketAssignedOwner", fields: [assignedOwnerId], references: [id], onDelete: SetNull)
+  assignedOwnerNameSnapshot String?                 @map("assigned_owner_name_snapshot") @db.VarChar(200)
+  assignedAt                DateTime?               @map("assigned_at") @db.Timestamptz(3)
+  assignedTenantStaffId     String?                 @map("assigned_tenant_staff_id") @db.Uuid
+  assignedTenantStaffName   String?                 @map("assigned_tenant_staff_name") @db.VarChar(200)
+  lastMessageAt             DateTime?               @map("last_message_at") @db.Timestamptz(3)
+  lastResponseAt            DateTime?               @map("last_response_at") @db.Timestamptz(3)
+  lastMessagePreview        String?                 @map("last_message_preview") @db.VarChar(240)
+  createdAt                 DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  fieldValues   SupportTicketFieldValue[]
+  assignments   SupportTicketAssignment[]
+  statusHistory SupportTicketStatusHistory[]
+  activities    SupportTicketActivity[]
+  messages      SupportMessage[]
+  attachments   SupportAttachment[]
+
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, creatorUserId, createdAt])
+  @@index([tenantId, creatorCustomerId, createdAt])
+  @@index([tenantId, creatorParentCustomerId, createdAt])
+  @@index([assignedOwnerId, status, updatedAt])
+  @@index([status, updatedAt])
+  @@index([categoryId])
+  @@index([priorityOptionId])
+  @@index([lastMessageAt])
+  @@map("support_tickets")
+}
+
+model SupportTicketFieldValue {
+  id                   String              @id @default(uuid(7)) @db.Uuid
+  ticketId             String              @map("ticket_id") @db.Uuid
+  ticket               SupportTicket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fieldId              String              @map("field_id") @db.Uuid
+  field                SupportFormField    @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  fieldKeySnapshot     String              @map("field_key_snapshot") @db.VarChar(80)
+  fieldLabelSnapshot   String              @map("field_label_snapshot") @db.VarChar(120)
+  fieldTypeSnapshot    SupportFieldType    @map("field_type_snapshot")
+  optionId             String?             @map("option_id") @db.Uuid
+  option               SupportFieldOption? @relation("TicketFieldValueOption", fields: [optionId], references: [id], onDelete: Restrict)
+  valueText            String?             @map("value_text") @db.Text
+  displayValueSnapshot String              @map("display_value_snapshot") @db.VarChar(1000)
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([ticketId, fieldId])
+  @@index([fieldId])
+  @@index([optionId])
+  @@map("support_ticket_field_values")
+}
+
+model SupportTicketAssignment {
+  id                     String                 @id @default(uuid(7)) @db.Uuid
+  ticketId               String                 @map("ticket_id") @db.Uuid
+  ticket                 SupportTicket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  assignmentScope        String                 @default("platform") @map("assignment_scope") @db.VarChar(20)
+  previousOwnerId        String?                @map("previous_owner_id") @db.Uuid
+  previousOwner          PlatformOwner?         @relation("SupportAssignmentPreviousOwner", fields: [previousOwnerId], references: [id], onDelete: SetNull)
+  previousOwnerName      String?                @map("previous_owner_name") @db.VarChar(200)
+  newOwnerId             String?                @map("new_owner_id") @db.Uuid
+  newOwner               PlatformOwner?         @relation("SupportAssignmentNewOwner", fields: [newOwnerId], references: [id], onDelete: SetNull)
+  newOwnerName           String?                @map("new_owner_name") @db.VarChar(200)
+  previousTenantUserId   String?                @map("previous_tenant_user_id") @db.Uuid
+  previousTenantUserName String?                @map("previous_tenant_user_name") @db.VarChar(200)
+  newTenantUserId        String?                @map("new_tenant_user_id") @db.Uuid
+  newTenantUserName      String?                @map("new_tenant_user_name") @db.VarChar(200)
+  assignedByType         SupportParticipantType @map("assigned_by_type")
+  assignedById           String                 @map("assigned_by_id") @db.Uuid
+  assignedByName         String                 @map("assigned_by_name") @db.VarChar(200)
+  reason                 String?                @db.VarChar(500)
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ticketId, createdAt])
+  @@index([newOwnerId])
+  @@map("support_ticket_assignments")
+}
+
+model SupportTicketStatusHistory {
+  id             String                 @id @default(uuid(7)) @db.Uuid
+  ticketId       String                 @map("ticket_id") @db.Uuid
+  ticket         SupportTicket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  previousStatus SupportTicketStatus?   @map("previous_status")
+  newStatus      SupportTicketStatus    @map("new_status")
+  changedByType  SupportParticipantType @map("changed_by_type")
+  changedById    String                 @map("changed_by_id") @db.Uuid
+  changedByName  String                 @map("changed_by_name") @db.VarChar(200)
+  reason         String?                @db.VarChar(2000)
+  isReopen       Boolean                @default(false) @map("is_reopen")
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_status_history")
+}
+
+model SupportTicketActivity {
+  id              String                 @id @default(uuid(7)) @db.Uuid
+  ticketId        String                 @map("ticket_id") @db.Uuid
+  ticket          SupportTicket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actionType      String                 @map("action_type") @db.VarChar(60)
+  performedByType SupportParticipantType @map("performed_by_type")
+  performedById   String?                @map("performed_by_id") @db.Uuid
+  performedByName String                 @map("performed_by_name") @db.VarChar(200)
+  previousValue   String?                @map("previous_value") @db.VarChar(500)
+  newValue        String?                @map("new_value") @db.VarChar(500)
+  description     String                 @db.VarChar(1000)
+  metadata        Json?
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_activities")
+}
+
+model SupportMessage {
+  id                 String                 @id @default(uuid(7)) @db.Uuid
+  ticketId           String                 @map("ticket_id") @db.Uuid
+  ticket             SupportTicket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  senderType         SupportParticipantType @map("sender_type")
+  senderUserId       String?                @map("sender_user_id") @db.Uuid
+  senderNameSnapshot String                 @map("sender_name_snapshot") @db.VarChar(200)
+  senderRoleSnapshot String?                @map("sender_role_snapshot") @db.VarChar(120)
+  messageType        SupportMessageType     @default(text) @map("message_type")
+  body               String                 @db.Text
+  clientMessageId    String?                @map("client_message_id") @db.VarChar(100)
+  deliveryState      SupportDeliveryState   @default(sent) @map("delivery_state")
+  deliveredAt        DateTime?              @map("delivered_at") @db.Timestamptz(3)
+  readAt             DateTime?              @map("read_at") @db.Timestamptz(3)
+  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  receipts    SupportMessageReceipt[]
+  attachments SupportAttachment[]
+
+  @@index([ticketId, createdAt, id])
+  @@map("support_messages")
+}
+
+model SupportMessageReceipt {
+  id              String                 @id @default(uuid(7)) @db.Uuid
+  messageId       String                 @map("message_id") @db.Uuid
+  message         SupportMessage         @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  ticketId        String                 @map("ticket_id") @db.Uuid
+  recipientType   SupportParticipantType @map("recipient_type")
+  recipientUserId String                 @map("recipient_user_id") @db.Uuid
+  deliveredAt     DateTime?              @map("delivered_at") @db.Timestamptz(3)
+  readAt          DateTime?              @map("read_at") @db.Timestamptz(3)
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([messageId, recipientType, recipientUserId])
+  @@index([ticketId, recipientType, recipientUserId, readAt])
+  @@map("support_message_receipts")
+}
+
+model SupportAttachment {
+  id               String                 @id @default(uuid(7)) @db.Uuid
+  ticketId         String?                @map("ticket_id") @db.Uuid
+  ticket           SupportTicket?         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  messageId        String?                @map("message_id") @db.Uuid
+  message          SupportMessage?        @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  tenantId         String                 @map("tenant_id") @db.Uuid
+  tenant           Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  uploaderType     SupportParticipantType @map("uploader_type")
+  uploaderUserId   String                 @map("uploader_user_id") @db.Uuid
+  storageBackend   String                 @map("storage_backend") @db.VarChar(20)
+  bucketName       String                 @map("bucket_name") @db.VarChar(63)
+  storageKey       String                 @unique @map("storage_key") @db.VarChar(1024)
+  originalFilename String                 @map("original_filename") @db.VarChar(255)
+  mimeType         String                 @map("mime_type") @db.VarChar(127)
+  extension        String                 @db.VarChar(20)
+  sizeBytes        BigInt                 @map("size_bytes")
+  isImage          Boolean                @default(false) @map("is_image")
+  width            Int?
+  height           Int?
+  sha256           String                 @db.Char(64)
+  scanStatus       String                 @default("clean") @map("scan_status") @db.VarChar(30)
+  status           String                 @default("pending") @db.VarChar(20)
+  expiresAt        DateTime?              @map("expires_at") @db.Timestamptz(3)
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ticketId, createdAt])
+  @@index([messageId])
+  @@index([status, expiresAt])
+  @@index([tenantId, uploaderType, uploaderUserId])
+  @@map("support_attachments")
 }

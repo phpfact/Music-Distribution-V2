@@ -6,6 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { NoActiveRoleNotice } from "@/components/shared";
 import { requirePlatformAccess } from "@/lib/authz/platform";
 import { formatDateRangeSummary, parseDateRangeParams } from "@/lib/platform/date-range";
+import { resolvePlatformSupportActor } from "@/lib/support/auth";
+import { getPlatformSupportDashboard } from "@/lib/support/ticket-service";
 import { DateRangeFilter } from "../_components/date-range-filter";
 import { EmptyState } from "../_components/empty-state";
 import { Icon } from "../_components/icons";
@@ -51,12 +53,21 @@ type DashboardPageProps = {
 export default async function PlatformDashboardPage(props?: DashboardPageProps) {
   // Checked on the server on every request: session and CURRENT privileges.
   const { access }  = await requirePlatformAccess();
-  const canSeeTenants = access.can("platform.tenants.view");
-  const params        = props?.searchParams ? await props.searchParams : {};
-  const dateRange     = parseDateRangeParams(params);
-  const rangeLabel    = formatDateRangeSummary(dateRange);
+  const canSeeTenants  = access.can("platform.tenants.view");
+  const canSeeSupport  = access.can("platform.support.view");
+  const params         = props?.searchParams ? await props.searchParams : {};
+  const dateRange      = parseDateRangeParams(params);
+  const rangeLabel     = formatDateRangeSummary(dateRange);
   // The tenant figures are real; null when they could not be read (never read without the privilege).
-  const summary = canSeeTenants ? await loadTenantSummary(dateRange) : null;
+  const [summary, supportDashboard] = await Promise.all([
+    canSeeTenants ? loadTenantSummary(dateRange) : Promise.resolve(null),
+    canSeeSupport
+      ? resolvePlatformSupportActor().then((actor) => (actor ? getPlatformSupportDashboard(actor, dateRange) : null))
+      : Promise.resolve(null),
+  ]);
+  const openSupportCount = supportDashboard
+    ? supportDashboard.stats.newCount + supportDashboard.stats.pendingCount + supportDashboard.stats.inProgressCount
+    : null;
   // Every module the owner may open, except the page this list is on (same rules as the sidebar).
   const quickAccess = filterNavSections(access.permissions)
     .flatMap((section) => section.items)
@@ -110,7 +121,47 @@ export default async function PlatformDashboardPage(props?: DashboardPageProps) 
               />
               {/* Not collected yet, so no figure (and nothing to open) is shown. */}
               <StatCard label="Subscription Plans" icon="credit-card" value={null} note="Not configured yet" />
-              <StatCard label="Open Support Requests" icon="life-buoy" value={null} note="Not configured yet" />
+              <StatCard
+                label="Open Support Requests"
+                icon="life-buoy"
+                value={openSupportCount}
+                note={
+                  supportDashboard
+                    ? `${supportDashboard.stats.unassignedCount} unassigned · ${supportDashboard.stats.assignedToMeCount} assigned to you`
+                    : canSeeSupport
+                      ? "Unavailable"
+                      : "Restricted by role"
+                }
+                details={
+                  supportDashboard
+                    ? {
+                        title: "Open Support Requests",
+                        description: "Tickets currently in New, Pending, or In Progress states.",
+                        calculation:
+                          "Count of open support tickets visible to your role within the selected date range.",
+                        records: (
+                          <div className="flex flex-col gap-2 text-xs">
+                            {supportDashboard.recentCreated.slice(0, 6).map((t) => (
+                              <Link
+                                key={t.id}
+                                href={`/platform/support/tickets/${t.id}`}
+                                className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-2 hover:bg-muted/40"
+                              >
+                                <span className="truncate font-medium text-fg">
+                                  {t.ticketNumber} · {t.subject}
+                                </span>
+                                <span className="shrink-0 text-fg-muted">{t.tenantName}</span>
+                              </Link>
+                            ))}
+                            <Button asChild size="sm" variant="outline" className="mt-1 self-end">
+                              <Link href="/platform/support">Open Support Dashboard</Link>
+                            </Button>
+                          </div>
+                        ),
+                      }
+                    : undefined
+                }
+              />
             </dl>
           </section>
         ) : null}

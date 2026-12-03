@@ -40,4 +40,16 @@ export async function startRuntimeServices(): Promise<void> {
   await import("./notifications/engine");
   const { startNotificationQueueWorker } = await import("./notifications/queue");
   startNotificationQueueWorker();
+
+  const globalRef = globalThis as unknown as { __mdSupportCleanupTimer?: ReturnType<typeof setInterval> };
+  if (!globalRef.__mdSupportCleanupTimer) {
+    globalRef.__mdSupportCleanupTimer = setInterval(() => {
+      import("./support/attachments")
+        .then(({ cleanupExpiredPendingSupportAttachments }) => cleanupExpiredPendingSupportAttachments())
+        .catch((error) => {
+          console.error("[support] pending attachment cleanup failed:", error);
+        });
+    }, 60 * 60 * 1000);
+    globalRef.__mdSupportCleanupTimer.unref?.();
+  }
 }

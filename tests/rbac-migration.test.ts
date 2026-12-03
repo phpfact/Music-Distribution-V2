@@ -20,7 +20,19 @@ const RBAC_MIGRATION = "20261016120000_rbac";
  * alone never writes them): 20261017090000_tenant_customers
  * (.vibe/memory/customer-management.md).
  */
-const ADDED_AFTER_RBAC: readonly string[] = ["tenant.customers.view", "tenant.customers.create", "tenant.customers.suspend"];
+const ADDED_AFTER_RBAC: readonly string[] = [
+  "tenant.customers.view",
+  "tenant.customers.create",
+  "tenant.customers.suspend",
+  "tenant.support.view",
+  "tenant.support.create",
+  "tenant.support.reply",
+  "tenant.support.manage",
+  "tenant.support.config",
+  "customer.support.view",
+  "customer.support.create",
+  "customer.support.reply",
+];
 const ADDED_AFTER_RBAC_PLATFORM: readonly string[] = [
   "platform.tenants.storage",
   "platform.users.delete",
@@ -28,6 +40,12 @@ const ADDED_AFTER_RBAC_PLATFORM: readonly string[] = [
   "platform.notifications.create",
   "platform.notifications.retry",
   "platform.notifications.settings",
+  "platform.support.view",
+  "platform.support.view_all",
+  "platform.support.reply",
+  "platform.support.assign",
+  "platform.support.manage_status",
+  "platform.support.config",
 ];
 /** The platform privileges the rbac migration itself mirrors. */
 const rbacPlatformKeys = (): string[] =>

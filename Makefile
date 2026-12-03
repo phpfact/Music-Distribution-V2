@@ -101,7 +101,7 @@ logs: _require-env ## Follow logs for all services, or one with s=<service>
 
 urls: _require-env ## Print the local addresses of the running web interfaces
 	@printf '\n'
-	@a=$$($(COMPOSE) port app 3000 2>/dev/null); [ -z "$$a" ] || printf '  %-15s http://%s\n' "Application" "$$a"
+	@a=$$($(COMPOSE) port proxy 8080 2>/dev/null); [ -z "$$a" ] || printf '  %-15s http://%s\n' "Application" "$$a"
 	@a=$$($(COMPOSE_ALL) port pgadmin 8080 2>/dev/null); [ -z "$$a" ] || printf '  %-15s http://%s\n' "pgAdmin" "$$a"
 	@a=$$($(COMPOSE_ALL) port redisinsight 5540 2>/dev/null); [ -z "$$a" ] || printf '  %-15s http://%s\n' "Redis Insight" "$$a"
 	@a=$$($(COMPOSE) port aistor 9001 2>/dev/null); [ -z "$$a" ] || printf '  %-15s http://%s\n' "AIStor Console" "$$a"

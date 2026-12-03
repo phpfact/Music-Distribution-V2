@@ -39,7 +39,19 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # No secrets are needed or available here; runtime config is validated at startup.
 # The Prisma clients are generated code, so they are built from the schemas first.
-RUN npm run db:generate && npm run build
+RUN npm run db:generate \
+    && npm run build \
+    && node_modules/.bin/esbuild src/ws-server/index.ts \
+         --bundle --platform=node --target=node24 --format=esm \
+         --banner:js="import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);" \
+         --outfile=.next/ws/ws-server.mjs \
+         --alias:server-only=./src/ws-server/server-only-noop.ts \
+         --alias:next/headers=./src/ws-server/next-shims.ts \
+         --alias:next/navigation=./src/ws-server/next-shims.ts \
+         --alias:next/server=./src/ws-server/next-shims.ts \
+         --external:@prisma/client --external:pg \
+         --external:firebase-admin --external:sharp \
+         --external:@node-rs/argon2 --external:bufferutil --external:utf-8-validate
 
 # --- Production runtime ------------------------------------------------------
 FROM base AS runner
@@ -51,6 +63,7 @@ ENV NODE_ENV=production \
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+COPY --from=builder --chown=node:node /app/.next/ws/ws-server.mjs ./ws-server.mjs
 # Read at runtime by the in-app tenant migration applier (tenant provisioning);
 # the standalone output does not trace plain SQL files.
 COPY --from=builder --chown=node:node /app/prisma/tenant/migrations ./prisma/tenant/migrations

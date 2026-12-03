@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/sidebar";
 import { DashboardIcon } from "./icons";
 import type { DashboardNavItem, DashboardQuickAction } from "./types";
+import { SupportSidebarUnreadBadge } from "@/components/support/support-realtime-provider";
 
 /**
  * Description: Tell whether a navigation link belongs to the current page.
@@ -63,6 +64,10 @@ function NavLink({ item, active }: { item: DashboardNavItem; active: boolean }) 
           <Badge variant="secondary" className="h-4 rounded px-1 text-[9px] font-medium text-muted-foreground">
             Soon
           </Badge>
+        </SidebarMenuBadge>
+      ) : item.href.endsWith("/support") ? (
+        <SidebarMenuBadge>
+          <SupportSidebarUnreadBadge />
         </SidebarMenuBadge>
       ) : null}
     </SidebarMenuItem>

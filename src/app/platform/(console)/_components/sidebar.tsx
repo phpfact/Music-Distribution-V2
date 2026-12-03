@@ -18,6 +18,7 @@ import {
 } from "../navigation";
 import { Icon } from "./icons";
 import { FOCUS_RING } from "./styles";
+import { SupportSidebarUnreadBadge } from "@/components/support/support-realtime-provider";
 
 type SidebarProps = {
   /** The navigation the owner may see (already filtered by privilege). */
@@ -116,6 +117,7 @@ export function Sidebar({ sections, collapsed, onNavigate, headerAction, footer 
                                   className={`size-4 shrink-0 ${active ? "text-primary" : "text-fg-muted"}`}
                                 />
                                 <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
+                                {item.id === "support" ? <SupportSidebarUnreadBadge /> : null}
                                 <Icon
                                   name="chevron-down"
                                   className={cn(
@@ -213,6 +215,7 @@ function SidebarLink({ item, active, collapsed, onNavigate }: SidebarLinkProps) 
         {active ? <span aria-hidden="true" className="absolute top-1/2 left-0 h-4 w-[2px] -translate-y-1/2 rounded-full bg-primary" /> : null}
         <Icon name={item.icon} className={`size-4 shrink-0 ${active ? "text-primary" : "text-fg-muted"}`} />
         <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>{item.label}{planned ? <span className="sr-only"> (coming soon)</span> : null}</span>
+        {item.id === "support" && !collapsed ? <SupportSidebarUnreadBadge /> : null}
         {planned && !collapsed ? <Badge aria-hidden="true" variant="outline" className="ml-auto h-4 shrink-0 rounded px-1.5 py-0 text-[10px] font-normal text-fg-subtle">Soon</Badge> : null}
       </Link>
     </Button>

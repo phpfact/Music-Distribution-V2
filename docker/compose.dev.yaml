@@ -24,8 +24,6 @@ services:
       NODE_ENV: development
       # Only read by the webpack dev server; ignored by Turbopack.
       WATCHPACK_POLLING: ${WATCHPACK_POLLING:-false}
-    ports:
-      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"
     volumes:
       # Source code, live-edited on the host.
       - ..:/app
@@ -45,6 +43,33 @@ services:
       start_period: 300s
     # A dev server that cannot start should stop and show its error, not loop.
     restart: on-failure:3
+
+  ws:
+    build:
+      target: dev
+    image: mdnext-app:dev
+    command:
+      - sh
+      - -c
+      - "node_modules/.bin/esbuild src/ws-server/index.ts --bundle --platform=node --target=node24 --format=esm --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\" --packages=external --alias:server-only=./src/ws-server/server-only-noop.ts --alias:next/headers=./src/ws-server/next-shims.ts --alias:next/navigation=./src/ws-server/next-shims.ts --alias:next/server=./src/ws-server/next-shims.ts --outfile=.next/ws/ws-server-dev.mjs && exec node .next/ws/ws-server-dev.mjs"
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ..:/app
+      - app_node_modules:/app/node_modules
+      - app_next:/app/.next
+      - app_npm_cache:/home/node/.npm
+      - type: tmpfs
+        target: /app/minio
+        tmpfs:
+          size: 4096
+    healthcheck:
+      start_period: 60s
+    restart: on-failure:3
+
+  proxy:
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:8080"
 
   postgres:
     ports:

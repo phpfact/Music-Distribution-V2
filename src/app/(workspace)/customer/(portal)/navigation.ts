@@ -16,6 +16,8 @@ export const CUSTOMER_SECURITY_PATH      = "/customer/settings/security";
 export const CUSTOMER_SUB_CUSTOMERS_PATH = "/customer/sub-customers";
 export const CUSTOMER_ROLES_PATH         = "/customer/roles";
 export const CUSTOMER_NOTIFICATIONS_PATH = "/customer/notifications";
+export const CUSTOMER_SUPPORT_PATH       = "/customer/support";
+export const CUSTOMER_SUPPORT_NEW_PATH   = "/customer/support/new";
 /** The customer area's sidebar preference cookie (sent only to /customer). */
 export const CUSTOMER_SIDEBAR_COOKIE = { name: "md_customer_sidebar", path: "/customer" } as const;
 
@@ -115,9 +117,14 @@ export function customerDashboardConfig(
   // Step 2: the account menu names the role (display only) and the account type.
   const roleName = authz.roleState === "active" && user.role ? user.role.name : NO_ACTIVE_ROLE_LABEL;
 
+  const navMain: DashboardNavItem[] = [{ title: "Dashboard", href: CUSTOMER_DASHBOARD_PATH, icon: "layout-dashboard" }];
+  if (authz.can("customer.support.view")) {
+    navMain.push({ title: "Support Center", href: CUSTOMER_SUPPORT_PATH, icon: "life-buoy" });
+  }
+
   return {
     brand: { name: tenantName, subtitle: "Customer portal", href: CUSTOMER_DASHBOARD_PATH },
-    navMain: [{ title: "Dashboard", href: CUSTOMER_DASHBOARD_PATH, icon: "layout-dashboard" }],
+    navMain,
     navGroups,
     navSecondary: [
       { title: "Notifications", href: CUSTOMER_NOTIFICATIONS_PATH, icon: "bell" },

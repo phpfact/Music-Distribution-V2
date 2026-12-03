@@ -33,9 +33,9 @@ describe("the platform navigation", () => {
     }
   });
 
-  it("offers dashboard, tenant management, roles, sub-platform owners, notifications and settings; other modules remain planned", () => {
+  it("offers dashboard, tenant management, roles, sub-platform owners, notifications, subscriptions, settings and support", () => {
     const available = PLATFORM_NAV_ITEMS.filter((item) => item.status === "available");
-    expect(available.map((item) => item.id)).toEqual(["dashboard", "tenants", "roles", "users", "notifications", "subscriptions", "settings"]);
+    expect(available.map((item) => item.id)).toEqual(["dashboard", "tenants", "roles", "users", "notifications", "subscriptions", "settings", "support"]);
   });
 
   it("gates each managed module by its privilege (role-privilege-management.md, Navigation)", () => {
@@ -44,12 +44,18 @@ describe("the platform navigation", () => {
     expect(getNavItem("users").permission).toBe("platform.users.view");
     expect(getNavItem("notifications").permission).toBe("platform.notifications.view");
     expect(getNavItem("subscriptions").permission).toBe("platform.subscriptions.view");
+    expect(getNavItem("support").permission).toBe("platform.support.view");
     expect(getNavItem("dashboard").permission).toBeUndefined();
     expect(getNavItem("settings").children?.map((child) => [child.href, child.permission])).toEqual([
       ["/platform/settings/appearance", undefined],
       ["/platform/settings/security", undefined],
       ["/platform/settings/modules", "platform.modules.manage"],
       ["/platform/settings/notifications", "platform.notifications.settings"],
+    ]);
+    expect(getNavItem("support").children?.map((child) => [child.href, child.permission])).toEqual([
+      ["/platform/support", undefined],
+      ["/platform/support/tickets", undefined],
+      ["/platform/support/settings", "platform.support.config"],
     ]);
   });
 });
@@ -62,7 +68,7 @@ describe("filterNavSections", () => {
     expect(filterNavSections([]).map((section) => section.id)).toEqual([
       "overview", "system",
     ]);
-    expect(ids([])).toEqual(["dashboard", "settings", "support"]);
+    expect(ids([])).toEqual(["dashboard", "settings"]);
     const settings = filterNavSections([]).flatMap((section) => section.items).find((item) => item.id === "settings");
     expect(settings?.children?.map((child) => child.label)).toEqual(["Appearance", "Security & 2FA"]);
   });
@@ -71,8 +77,8 @@ describe("filterNavSections", () => {
     expect(filterNavSections(["platform.tenants.view"]).map((section) => section.id)).toEqual([
       "overview", "tenant-management", "system",
     ]);
-    expect(ids(["platform.tenants.view"])).toEqual(["dashboard", "tenants", "settings", "support"]);
-    expect(ids(["platform.roles.view", "platform.users.view", "platform.notifications.view", "platform.subscriptions.view"])).toEqual([
+    expect(ids(["platform.tenants.view"])).toEqual(["dashboard", "tenants", "settings"]);
+    expect(ids(["platform.roles.view", "platform.users.view", "platform.notifications.view", "platform.subscriptions.view", "platform.support.view"])).toEqual([
       "dashboard", "roles", "users", "notifications", "subscriptions", "settings", "support",
     ]);
     const settings = filterNavSections(["platform.modules.manage", "platform.notifications.settings"])

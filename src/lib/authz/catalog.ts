@@ -89,17 +89,20 @@ const MODULES = [
   { key: "platform.modules", domain: "platform", label: "Platform Modules", description: "The platform-wide switch of every platform module.", core: true, sortOrder: 700 },
   { key: "platform.notifications", domain: "platform", label: "Notifications", description: "Centralized multi-channel notification creation, history, retries and provider settings.", core: false, sortOrder: 800 },
   { key: "platform.subscriptions", domain: "platform", label: "Subscriptions & Plans", description: "Subscription plans, tenant subscriptions, quota overrides and coupon codes.", core: false, sortOrder: 900 },
+  { key: "platform.support", domain: "platform", label: "Support Management", description: "Support dashboard, ticket management, real-time live chat, assignments and dynamic support configuration.", core: false, sortOrder: 1000 },
   // Tenant domain (tenant database)
   { key: "tenant.registrations", domain: "tenant", label: "Customer Registrations", description: "Customer sign-up requests and customer accounts.", core: false, sortOrder: 100 },
   // Added 2026-10-17 (.vibe/memory/customer-management.md): sorted right after registrations.
   { key: "tenant.customers", domain: "tenant", label: "Customers", description: "The workspace's customer accounts: artists, labels and white-label partners.", core: false, sortOrder: 150 },
   { key: "tenant.appearance", domain: "tenant", label: "Workspace Appearance", description: "The default appearance of the workspace.", core: false, sortOrder: 200 },
   { key: "tenant.subscription", domain: "tenant", label: "Subscription & Billing", description: "Plan details, resource usage meters, renewals, upgrades and coupons.", core: true, sortOrder: 250 },
+  { key: "tenant.support", domain: "tenant", label: "Support Center", description: "Support tickets, real-time live chat with support, and tenant support configuration.", core: false, sortOrder: 280 },
   { key: "tenant.roles", domain: "tenant", label: "Roles & Privileges", description: "Tenant roles and the privileges they grant.", core: true, sortOrder: 300 },
   { key: "tenant.users", domain: "tenant", label: "Sub-Tenants", description: "The tenant's team accounts.", core: true, sortOrder: 400 },
   // Customer domain (tenant database)
   { key: "customer.roles", domain: "customer", label: "Roles & Privileges", description: "Customer roles and the privileges they grant.", core: true, sortOrder: 100 },
   { key: "customer.sub_customers", domain: "customer", label: "Sub-Customers", description: "The customer's sub-customer accounts.", core: true, sortOrder: 200 },
+  { key: "customer.support", domain: "customer", label: "Support Center", description: "Raise support tickets and chat with support representatives in real time.", core: false, sortOrder: 300 },
 ] as const satisfies readonly CatalogModule[];
 
 /** A module key of the catalog. */
@@ -178,6 +181,13 @@ const PERMISSIONS = [
   { key: "platform.subscriptions.plans", module: "platform.subscriptions", action: "plans", label: "Manage subscription plans", description: "Create, edit, archive, restore and set default subscription plans.", requires: ["platform.subscriptions.view"], sortOrder: 920 },
   { key: "platform.subscriptions.manage", module: "platform.subscriptions", action: "manage", label: "Manage tenant subscriptions", description: "Assign, upgrade, downgrade, renew, suspend, cancel and override tenant subscriptions.", requires: ["platform.subscriptions.view", "platform.tenants.view"], sortOrder: 930 },
   { key: "platform.subscriptions.coupons", module: "platform.subscriptions", action: "coupons", label: "Manage coupon codes", description: "Create, activate, deactivate and monitor coupon codes and redemption logs.", requires: ["platform.subscriptions.view"], sortOrder: 940 },
+  // platform.support (.vibe/memory/support-tickets.md)
+  { key: "platform.support.view", module: "platform.support", action: "view", label: "View support tickets", description: "Open the Support Dashboard and view tickets assigned to you.", requires: [], sortOrder: 1010 },
+  { key: "platform.support.view_all", module: "platform.support", action: "view_all", label: "View all support tickets", description: "Administrative permission to access every tenant's support tickets regardless of assignment.", requires: ["platform.support.view"], sortOrder: 1020 },
+  { key: "platform.support.reply", module: "platform.support", action: "reply", label: "Reply in support chat", description: "Send messages and attachments inside accessible support conversations.", requires: ["platform.support.view"], sortOrder: 1030 },
+  { key: "platform.support.assign", module: "platform.support", action: "assign", label: "Assign support tickets", description: "Assign and reassign support tickets to eligible Platform Owners.", requires: ["platform.support.view"], sortOrder: 1040 },
+  { key: "platform.support.manage_status", module: "platform.support", action: "manage_status", label: "Manage ticket statuses", description: "Update ticket status (Pending, In Progress, Settled, Rejected) and reopen settled tickets.", requires: ["platform.support.view"], sortOrder: 1050 },
+  { key: "platform.support.config", module: "platform.support", action: "config", label: "Manage support configuration", description: "Manage platform support categories, dropdown options, custom fields and attachment limits.", requires: ["platform.support.view"], sortOrder: 1060 },
   // tenant.registrations
   { key: "tenant.registrations.view", module: "tenant.registrations", action: "view", label: "View customer registrations", description: "Open the customer registrations page and its counts.", requires: [], sortOrder: 110 },
   { key: "tenant.registrations.review", module: "tenant.registrations", action: "review", label: "Approve and reject registrations", description: "Approve or reject customer registrations.", requires: ["tenant.registrations.view"], sortOrder: 120 },
@@ -191,6 +201,12 @@ const PERMISSIONS = [
   // tenant.subscription (core: always accessible so expired tenants can renew/upgrade)
   { key: "tenant.subscription.view", module: "tenant.subscription", action: "view", label: "View subscription and usage", description: "Open the workspace subscription summary, usage meters and invoice history.", requires: [], sortOrder: 260 },
   { key: "tenant.subscription.manage", module: "tenant.subscription", action: "manage", label: "Manage subscription and coupons", description: "Upgrade, downgrade, renew and apply coupon codes to the workspace subscription.", requires: ["tenant.subscription.view"], sortOrder: 270 },
+  // tenant.support (.vibe/memory/support-tickets.md)
+  { key: "tenant.support.view", module: "tenant.support", action: "view", label: "View support tickets", description: "Open the Support Center and view accessible support tickets.", requires: [], sortOrder: 281 },
+  { key: "tenant.support.create", module: "tenant.support", action: "create", label: "Create support tickets", description: "Raise new support requests from the tenant panel.", requires: ["tenant.support.view"], sortOrder: 282 },
+  { key: "tenant.support.reply", module: "tenant.support", action: "reply", label: "Reply in support chat", description: "Send messages and attachments in accessible support conversations.", requires: ["tenant.support.view"], sortOrder: 283 },
+  { key: "tenant.support.manage", module: "tenant.support", action: "manage", label: "Manage team & customer tickets", description: "Manage Sub-Tenant and Customer tickets (status transitions, reopen, assignment) within this tenant.", requires: ["tenant.support.view"], sortOrder: 284 },
+  { key: "tenant.support.config", module: "tenant.support", action: "config", label: "Manage tenant support configuration", description: "Configure this tenant's exclusive support categories, dropdown options and custom fields.", requires: ["tenant.support.view"], sortOrder: 285 },
   // tenant.roles (core)
   { key: "tenant.roles.view", module: "tenant.roles", action: "view", label: "View roles", description: "Open the tenant roles and their privileges.", requires: [], sortOrder: 310 },
   { key: "tenant.roles.create", module: "tenant.roles", action: "create", label: "Create roles", description: "Create tenant roles.", requires: ["tenant.roles.view"], sortOrder: 320 },
@@ -211,6 +227,10 @@ const PERMISSIONS = [
   { key: "customer.sub_customers.create", module: "customer.sub_customers", action: "create", label: "Create Sub-Customers", description: "Create Sub-Customer accounts.", requires: ["customer.sub_customers.view"], sortOrder: 220 },
   { key: "customer.sub_customers.edit", module: "customer.sub_customers", action: "edit", label: "Edit Sub-Customers", description: "Change a Sub-Customer's details, role or password.", requires: ["customer.sub_customers.view"], sortOrder: 230 },
   { key: "customer.sub_customers.suspend", module: "customer.sub_customers", action: "suspend", label: "Suspend and reactivate Sub-Customers", description: "Suspend a Sub-Customer and reactivate it again.", requires: ["customer.sub_customers.view"], sortOrder: 240 },
+  // customer.support (.vibe/memory/support-tickets.md)
+  { key: "customer.support.view", module: "customer.support", action: "view", label: "View support tickets", description: "Open the Support Center and view your support tickets.", requires: [], sortOrder: 301 },
+  { key: "customer.support.create", module: "customer.support", action: "create", label: "Create support tickets", description: "Raise new support requests.", requires: ["customer.support.view"], sortOrder: 302 },
+  { key: "customer.support.reply", module: "customer.support", action: "reply", label: "Reply in support chat", description: "Send messages and attachments in accessible support conversations.", requires: ["customer.support.view"], sortOrder: 303 },
 ] as const satisfies readonly PermissionDefinition[];
 
 /** Every privilege key of the catalog (all domains). */

@@ -46,14 +46,17 @@ describe("catalog structure", () => {
       ["platform.modules", true],
       ["platform.notifications", false],
       ["platform.subscriptions", false],
+      ["platform.support", false],
       ["tenant.registrations", false],
       ["tenant.customers", false],
       ["tenant.appearance", false],
       ["tenant.subscription", true],
+      ["tenant.support", false],
       ["tenant.roles", true],
       ["tenant.users", true],
       ["customer.roles", true],
       ["customer.sub_customers", true],
+      ["customer.support", false],
     ]);
   });
 
@@ -90,6 +93,12 @@ describe("catalog structure", () => {
       "platform.subscriptions.plans",
       "platform.subscriptions.manage",
       "platform.subscriptions.coupons",
+      "platform.support.view",
+      "platform.support.view_all",
+      "platform.support.reply",
+      "platform.support.assign",
+      "platform.support.manage_status",
+      "platform.support.config",
     ]);
     expect(permissionKeysOfDomain("tenant")).toStrictEqual([
       "tenant.registrations.view",
@@ -101,6 +110,11 @@ describe("catalog structure", () => {
       "tenant.appearance.manage_workspace",
       "tenant.subscription.view",
       "tenant.subscription.manage",
+      "tenant.support.view",
+      "tenant.support.create",
+      "tenant.support.reply",
+      "tenant.support.manage",
+      "tenant.support.config",
       "tenant.roles.view",
       "tenant.roles.create",
       "tenant.roles.edit",
@@ -119,6 +133,9 @@ describe("catalog structure", () => {
       "customer.sub_customers.create",
       "customer.sub_customers.edit",
       "customer.sub_customers.suspend",
+      "customer.support.view",
+      "customer.support.create",
+      "customer.support.reply",
     ]);
   });
 

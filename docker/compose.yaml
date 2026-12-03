@@ -31,6 +31,30 @@ x-logging: &default-logging
 # upgrading (see TRD §1.1).
 x-aistor-image: &aistor-image quay.io/minio/aistor/minio:RELEASE.2026-09-19T17-05-25Z@sha256:107cf2014a9583c74c11e3cdbd6903d89c2244355886b89ce532f4ecae9c23f3
 
+x-app-env: &app-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in your env file (run 'make init')}
+  POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in your env file (run 'make init')}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your env file (run 'make init')}
+  POSTGRES_POOL_MAX: ${POSTGRES_POOL_MAX:-10}
+  POSTGRES_TENANT_POOL_MAX: ${POSTGRES_TENANT_POOL_MAX:-3}
+  POSTGRES_TENANT_CLIENTS_MAX: ${POSTGRES_TENANT_CLIENTS_MAX:-50}
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in your env file (run 'make init')}
+  # Encrypts the tenant database and storage secrets stored in the control plane.
+  TENANT_SECRETS_KEY: ${TENANT_SECRETS_KEY:?Set TENANT_SECRETS_KEY in your env file (run 'make init', or see .env.example)}
+  PLATFORM_BASE_DOMAIN: ${PLATFORM_BASE_DOMAIN:-localhost}
+  AISTOR_HOST: aistor
+  AISTOR_PORT: "9000"
+  AISTOR_USE_SSL: ${AISTOR_USE_SSL:-false}
+  AISTOR_PROVISIONER_ACCESS_KEY: ${AISTOR_PROVISIONER_ACCESS_KEY:-md-provisioner}
+  AISTOR_PROVISIONER_SECRET_KEY: ${AISTOR_PROVISIONER_SECRET_KEY:?Set AISTOR_PROVISIONER_SECRET_KEY in your env file (see .env.example and README, "MinIO AIStor")}
+  AISTOR_PLATFORM_ACCESS_KEY: ${AISTOR_PLATFORM_ACCESS_KEY:-md-platform}
+  AISTOR_PLATFORM_SECRET_KEY: ${AISTOR_PLATFORM_SECRET_KEY:?Set AISTOR_PLATFORM_SECRET_KEY in your env file (see .env.example and README, "MinIO AIStor")}
+  # STORAGE_ROOT is left at its default, /app/storage (a named volume in production).
+
 services:
   app:
     build:
@@ -38,26 +62,7 @@ services:
       dockerfile: docker/app/Dockerfile
     init: true
     environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: "5432"
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in your env file (run 'make init')}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in your env file (run 'make init')}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your env file (run 'make init')}
-      POSTGRES_POOL_MAX: ${POSTGRES_POOL_MAX:-10}
-      POSTGRES_TENANT_POOL_MAX: ${POSTGRES_TENANT_POOL_MAX:-3}
-      POSTGRES_TENANT_CLIENTS_MAX: ${POSTGRES_TENANT_CLIENTS_MAX:-50}
-      REDIS_HOST: redis
-      REDIS_PORT: "6379"
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in your env file (run 'make init')}
-      # Encrypts the tenant database and storage secrets stored in the control plane.
-      TENANT_SECRETS_KEY: ${TENANT_SECRETS_KEY:?Set TENANT_SECRETS_KEY in your env file (run 'make init', or see .env.example)}
-      PLATFORM_BASE_DOMAIN: ${PLATFORM_BASE_DOMAIN:-localhost}
-      AISTOR_HOST: aistor
-      AISTOR_PORT: "9000"
-      AISTOR_USE_SSL: ${AISTOR_USE_SSL:-false}
-      AISTOR_PROVISIONER_ACCESS_KEY: ${AISTOR_PROVISIONER_ACCESS_KEY:-md-provisioner}
-      AISTOR_PROVISIONER_SECRET_KEY: ${AISTOR_PROVISIONER_SECRET_KEY:?Set AISTOR_PROVISIONER_SECRET_KEY in your env file (see .env.example and README, "MinIO AIStor")}
-      # STORAGE_ROOT is left at its default, /app/storage (a named volume in production).
+      <<: *app-env
     depends_on:
       postgres:
         condition: service_healthy
@@ -78,6 +83,58 @@ services:
       retries: 3
       start_period: 30s
       start_interval: 2s
+    networks:
+      - internal
+    logging: *default-logging
+
+  ws:
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+    init: true
+    environment:
+      <<: *app-env
+      WS_PORT: "3001"
+      WS_HOSTNAME: "0.0.0.0"
+    depends_on:
+      app:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+    networks:
+      - internal
+    logging: *default-logging
+
+  proxy:
+    image: nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
+      ws:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+      start_interval: 2s
+    restart: unless-stopped
     networks:
       - internal
     logging: *default-logging

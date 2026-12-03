@@ -16,8 +16,11 @@ export const TENANT_SECURITY_PATH      = "/tenant/settings/security";
 export const TENANT_USERS_PATH         = "/tenant/users";
 export const TENANT_ROLES_PATH         = "/tenant/roles";
 export const TENANT_CUSTOMERS_PATH     = "/tenant/customers";
-export const TENANT_NOTIFICATIONS_PATH = "/tenant/notifications";
-export const TENANT_SUBSCRIPTION_PATH  = "/tenant/subscription";
+export const TENANT_NOTIFICATIONS_PATH    = "/tenant/notifications";
+export const TENANT_SUBSCRIPTION_PATH     = "/tenant/subscription";
+export const TENANT_SUPPORT_PATH          = "/tenant/support";
+export const TENANT_SUPPORT_NEW_PATH      = "/tenant/support/new";
+export const TENANT_SUPPORT_SETTINGS_PATH = "/tenant/support/settings";
 /** The tenant area's sidebar preference cookie (sent only to /tenant). */
 export const TENANT_SIDEBAR_COOKIE = { name: "md_tenant_sidebar", path: "/tenant" } as const;
 
@@ -119,6 +122,9 @@ export function tenantDashboardConfig(
   const canSeeRegistrations = authz.can("tenant.registrations.view");
   const navMain: DashboardNavItem[] = [{ title: "Dashboard", href: TENANT_DASHBOARD_PATH, icon: "layout-dashboard" }];
   if (canSeeRegistrations) navMain.push({ title: "Registrations", href: TENANT_REGISTRATIONS_PATH, icon: "clipboard-check" });
+  if (authz.can("tenant.support.view")) {
+    navMain.push({ title: "Support Center", href: TENANT_SUPPORT_PATH, icon: "life-buoy" });
+  }
 
   // Step 2: the groups; the built Business links and the access-control group
   // appear only with their privileges.
@@ -145,6 +151,9 @@ export function tenantDashboardConfig(
     navMain,
     navGroups,
     navSecondary: [
+      ...(authz.can("tenant.support.config")
+        ? [{ title: "Support Configuration", href: TENANT_SUPPORT_SETTINGS_PATH, icon: "settings" as const }]
+        : []),
       ...(authz.can("tenant.subscription.view")
         ? [{ title: "Subscription & Billing", href: TENANT_SUBSCRIPTION_PATH, icon: "credit-card" as const }]
         : []),

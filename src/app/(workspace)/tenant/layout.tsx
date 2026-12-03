@@ -5,11 +5,15 @@ import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { AnnouncementBarHost } from "@/components/notifications/announcement-bar-host";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { AuthPageGuard, PermissionSync } from "@/components/shared";
+import { SupportRealtimeProvider } from "@/components/support/support-realtime-provider";
 import { PlatformImpersonationBanner } from "@/components/workspace/impersonation-banner";
 import { WorkspaceThemeRoot } from "@/components/workspace/theme-root";
 import { ThemeSwitch } from "@/components/workspace/theme-switch";
 import { listActiveTenantAnnouncements } from "@/lib/notifications/announcements";
 import { listInboxNotifications } from "@/lib/notifications/inbox";
+import { resolveTenantSupportActor } from "@/lib/support/auth";
+import { getSupportUnreadSummary } from "@/lib/support/chat-service";
+import { buildSupportActorKey } from "@/lib/support/realtime";
 import { getViewerAppearanceState } from "@/lib/workspace/appearance";
 import { getWorkspace } from "@/lib/workspace/context";
 import { requireTenantAccess } from "@/lib/authz/workspace";
@@ -54,7 +58,7 @@ export default async function TenantLayout({ children }: Readonly<{ children: Re
 
   // Step 2: the user's appearance (personal → workspace default → application default),
   // active Staff Announcement Bar items, and unread Software Notifications count.
-  const [appearance, announcements, inboxMeta] = await Promise.all([
+  const [appearance, announcements, inboxMeta, supportUnread] = await Promise.all([
     getViewerAppearanceState(area.db, {
       userId: area.user.id,
       canManageWorkspace: area.authz.can("tenant.appearance.manage_workspace"),
@@ -64,6 +68,11 @@ export default async function TenantLayout({ children }: Readonly<{ children: Re
       { scope: "tenant_user", tenantId: area.tenant.id, userId: area.user.id, area: "tenant", db: area.db },
       { page: 1, pageSize: 1 },
     ),
+    area.authz.can("tenant.support.view")
+      ? resolveTenantSupportActor().then((actor) =>
+          actor ? getSupportUnreadSummary(actor) : { totalUnreadMessages: 0, unreadConversations: 0 },
+        )
+      : Promise.resolve({ totalUnreadMessages: 0, unreadConversations: 0 }),
   ]);
 
   // Step 3: the sidebar preference of this area (first paint matches the last choice)
@@ -71,46 +80,60 @@ export default async function TenantLayout({ children }: Readonly<{ children: Re
   const sidebarCookie = (await cookies()).get(TENANT_SIDEBAR_COOKIE.name)?.value;
   const config        = tenantDashboardConfig(area.tenant.name, area.user, area.authz);
 
+  const shell = (
+    <DashboardShell
+      config={config}
+      logoutAction={tenantLogoutAction}
+      sidebarOpen={sidebarCookie !== "false"}
+      sidebarCookie={TENANT_SIDEBAR_COOKIE}
+      topBanner={
+        <>
+          {area.user.impersonatedByOwnerId ? (
+            <PlatformImpersonationBanner
+              tenantName={area.tenant.name}
+              tenantEmail={area.user.email}
+              logoutAction={tenantLogoutAction}
+            />
+          ) : null}
+          <AnnouncementBarHost initialAnnouncements={announcements} />
+        </>
+      }
+      headerActions={
+        <div className="flex items-center gap-2">
+          <NotificationBell
+            panel="tenant"
+            inboxHref={TENANT_NOTIFICATIONS_PATH}
+            initialUnreadCount={inboxMeta.unreadCount}
+          />
+          <ThemeSwitch
+            appearance={appearance.appearance}
+            saveAction={saveTenantAppearanceAction}
+            settingsHref={TENANT_APPEARANCE_PATH}
+          />
+        </div>
+      }
+    >
+      {children}
+    </DashboardShell>
+  );
+
   return (
     <WorkspaceThemeRoot appearance={appearance.appearance}>
       {/* Back after logging out: a page restored from the browser's cache is re-checked. */}
       <AuthPageGuard />
       {/* Only the fingerprint (a hash) reaches the browser, never the privilege list. */}
       <PermissionSync initialFingerprint={area.authz.fingerprint} check={tenantFingerprintAction} />
-      <DashboardShell
-        config={config}
-        logoutAction={tenantLogoutAction}
-        sidebarOpen={sidebarCookie !== "false"}
-        sidebarCookie={TENANT_SIDEBAR_COOKIE}
-        topBanner={
-          <>
-            {area.user.impersonatedByOwnerId ? (
-              <PlatformImpersonationBanner
-                tenantName={area.tenant.name}
-                tenantEmail={area.user.email}
-                logoutAction={tenantLogoutAction}
-              />
-            ) : null}
-            <AnnouncementBarHost initialAnnouncements={announcements} />
-          </>
-        }
-        headerActions={
-          <div className="flex items-center gap-2">
-            <NotificationBell
-              panel="tenant"
-              inboxHref={TENANT_NOTIFICATIONS_PATH}
-              initialUnreadCount={inboxMeta.unreadCount}
-            />
-            <ThemeSwitch
-              appearance={appearance.appearance}
-              saveAction={saveTenantAppearanceAction}
-              settingsHref={TENANT_APPEARANCE_PATH}
-            />
-          </div>
-        }
-      >
-        {children}
-      </DashboardShell>
+      {area.authz.can("tenant.support.view") ? (
+        <SupportRealtimeProvider
+          panel="tenant"
+          actorKey={buildSupportActorKey("tenant_user", area.user.id, area.tenant.id)}
+          initialUnreadSummary={supportUnread}
+        >
+          {shell}
+        </SupportRealtimeProvider>
+      ) : (
+        shell
+      )}
     </WorkspaceThemeRoot>
   );
 }

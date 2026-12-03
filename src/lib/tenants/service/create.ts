@@ -27,6 +27,7 @@ import {
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { createSecret } from "@/lib/secrets";
 import { createInitialSubscriptionInTx } from "@/lib/subscriptions/subscriptions";
+import { ensureSupportConfigSeeded } from "@/lib/support/config-service";
 import {
   prepareAutomaticBucket,
   prepareManualBucket,
@@ -685,6 +686,7 @@ export async function createTenant(
       });
 
       await createInitialSubscriptionInTx(tx, { tenantId, plan });
+      await ensureSupportConfigSeeded("tenant", tenantId, tx);
 
       stage = "subdomain";
       await tx.tenantDomain.create({

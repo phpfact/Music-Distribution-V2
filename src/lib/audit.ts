@@ -89,7 +89,32 @@ export type AuditAction =
   | "coupon.created"
   | "coupon.activated"
   | "coupon.deactivated"
-  | "coupon.redeemed";
+  | "coupon.redeemed"
+  // Support Ticket & Live Chat System (.vibe/memory/support-tickets.md)
+  | "support_category.created"
+  | "support_category.updated"
+  | "support_category.status_changed"
+  | "support_category.reordered"
+  | "support_category.deleted"
+  | "support_field.created"
+  | "support_field.updated"
+  | "support_field.status_changed"
+  | "support_field.reordered"
+  | "support_field.deleted"
+  | "support_option.created"
+  | "support_option.updated"
+  | "support_option.status_changed"
+  | "support_option.reordered"
+  | "support_option.deleted"
+  | "support_setting.updated"
+  | "support_ticket.created"
+  | "support_ticket.assigned"
+  | "support_ticket.reassigned"
+  | "support_ticket.status_changed"
+  | "support_ticket.reopen_requested"
+  | "support_ticket.reopened"
+  | "support_attachment.uploaded"
+  | "support_attachment.deleted";
 
 type AuditMetadataValue = string | number | boolean | null | string[] | AuditRequestContext;
 

@@ -123,6 +123,36 @@ export function getTenantStorageCredentials(accessKey: string, secretKey: string
   };
 }
 
+/**
+ * Description: Build platform-bucket S3 credentials (`md-platform`) from runtime env.
+ * Input: None.
+ * Output: `{ bucketName, credentials }` or throws StorageProviderError("config_missing").
+ * Use case: Platform-scoped objects and support attachment fallback when a tenant bucket is unavailable.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-03
+ * Last modified: 2026-12-03
+ */
+export function getPlatformStorageContext(): { bucketName: string; credentials: StorageCredentials } {
+  const { aistor } = getEnv();
+  const accessKey  = process.env.AISTOR_PLATFORM_ACCESS_KEY?.trim() || "md-platform";
+  const secretKey  = process.env.AISTOR_PLATFORM_SECRET_KEY?.trim() || "";
+  if (!secretKey) {
+    throw new StorageProviderError(
+      "config_missing",
+      "Platform object storage credentials are not configured.",
+    );
+  }
+  const scheme = aistor.useSsl ? "https" : "http";
+  return {
+    bucketName: "md-platform",
+    credentials: {
+      endpoint: `${scheme}://${aistor.host}:${aistor.port}`,
+      accessKey,
+      secretKey,
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // AWS SigV4 + MinIO madmin payload encryption
 

@@ -18,8 +18,6 @@ services:
     image: ${APP_IMAGE:-mdnext-app}:${APP_TAG:-local}
     environment:
       NODE_ENV: production
-    ports:
-      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"
     read_only: true
     tmpfs:
       - /tmp
@@ -39,6 +37,44 @@ services:
         limits:
           cpus: "${APP_CPU_LIMIT:-1.0}"
           memory: ${APP_MEMORY_LIMIT:-512m}
+
+  ws:
+    build:
+      target: runner
+    image: ${APP_IMAGE:-mdnext-app}:${APP_TAG:-local}
+    environment:
+      NODE_ENV: production
+    command: ["node", "ws-server.mjs"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${WS_CPU_LIMIT:-0.5}"
+          memory: ${WS_MEMORY_LIMIT:-256m}
+
+  proxy:
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128m
 
   # One-off job, not a running service: applies pending migrations to the
   # control plane and to every tenant database, then exits. `make prod-seed`

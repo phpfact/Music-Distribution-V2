@@ -317,6 +317,8 @@ describe("platform modules", () => {
       "platform.users",
       "platform.modules",
       "platform.notifications",
+      "platform.subscriptions",
+      "platform.support",
     ]);
     expect(modules.find((module) => module.key === "platform.appearance")).toMatchObject({ enabled: false, core: false });
     expect(modules.filter((module) => module.core).every((module) => module.enabled)).toBe(true);
@@ -351,7 +353,7 @@ describe("tenant modules", () => {
     // Listed per tenant and per panel.
     const groupsA = await listTenantModules(getControlDb(), tenant.id);
     expect(groupsA.tenant.find((module) => module.key === "tenant.registrations")?.enabled).toBe(false);
-    expect(groupsA.customer.map((module) => module.key)).toStrictEqual(["customer.roles", "customer.sub_customers"]);
+    expect(groupsA.customer.map((module) => module.key)).toStrictEqual(["customer.roles", "customer.sub_customers", "customer.support"]);
     const groupsB = await listTenantModules(getControlDb(), tenantB);
     expect(groupsB.tenant.find((module) => module.key === "tenant.registrations")?.enabled).toBe(true);
 

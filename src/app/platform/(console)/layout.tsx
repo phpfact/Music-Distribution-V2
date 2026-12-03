@@ -1,8 +1,12 @@
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { NO_ACTIVE_ROLE_LABEL, PermissionSync } from "@/components/shared";
+import { SupportRealtimeProvider } from "@/components/support/support-realtime-provider";
 import { requirePlatformAccess } from "@/lib/authz/platform";
 import { listInboxNotifications } from "@/lib/notifications/inbox";
+import { resolvePlatformSupportActor } from "@/lib/support/auth";
+import { getSupportUnreadSummary } from "@/lib/support/chat-service";
+import { buildSupportActorKey } from "@/lib/support/realtime";
 import { platformFingerprintAction } from "../actions";
 import { AuthPageGuard } from "./_components/auth-page-guard";
 import { ConsoleShell } from "./_components/console-shell";
@@ -27,15 +31,19 @@ export default async function PlatformConsoleLayout({ children }: Readonly<{ chi
   // Not the guard: every page checks its own privilege, since a layout does not
   // re-render on every navigation. Memoized, so the pages ask only once.
   const { session, access } = await requirePlatformAccess();
-  const [collapsed, inboxMeta] = await Promise.all([
+  const [collapsed, inboxMeta, supportUnread] = await Promise.all([
     cookies().then((store) => isSidebarCollapsed(store.get(SIDEBAR_COOKIE_NAME)?.value)),
     listInboxNotifications({ scope: "platform_owner", ownerId: session.owner.id }, { page: 1, pageSize: 1 }),
+    access.can("platform.support.view")
+      ? resolvePlatformSupportActor().then((actor) =>
+          actor ? getSupportUnreadSummary(actor) : { totalUnreadMessages: 0, unreadConversations: 0 },
+        )
+      : Promise.resolve({ totalUnreadMessages: 0, unreadConversations: 0 }),
   ]);
   // The account menu names the role (display only); "No active role" when it grants nothing.
   const roleLabel = access.roleState === "active" && access.roleName ? access.roleName : NO_ACTIVE_ROLE_LABEL;
 
-  // Only the username, the role name and the granted keys (plain strings) reach the browser.
-  return (
+  const shell = (
     <ConsoleShell
       username={session.owner.username}
       roleLabel={roleLabel}
@@ -48,5 +56,19 @@ export default async function PlatformConsoleLayout({ children }: Readonly<{ chi
       <PermissionSync initialFingerprint={access.fingerprint} check={platformFingerprintAction} />
       {children}
     </ConsoleShell>
+  );
+
+  if (!access.can("platform.support.view")) {
+    return shell;
+  }
+
+  return (
+    <SupportRealtimeProvider
+      panel="platform"
+      actorKey={buildSupportActorKey("platform_owner", session.owner.id, null)}
+      initialUnreadSummary={supportUnread}
+    >
+      {shell}
+    </SupportRealtimeProvider>
   );
 }
