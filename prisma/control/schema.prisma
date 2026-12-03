@@ -271,6 +271,9 @@ model Tenant {
   supportFormFields        SupportFormField[]
   supportTickets           SupportTicket[]
   supportAttachments       SupportAttachment[]
+  storageObjects           TenantStorageObject[]
+  storageCategoryUsage     TenantStorageCategoryUsage[]
+  storageReservations      TenantStorageReservation[]
 
   @@index([status])
   @@index([planId])
@@ -1678,4 +1681,81 @@ model SupportAttachment {
   @@index([status, expiresAt])
   @@index([tenantId, uploaderType, uploaderUserId])
   @@map("support_attachments")
+}
+
+/// Storage analytics category under the tenant's single unified allocation.
+enum TenantStorageCategory {
+  videos
+  audio
+  images
+  documents
+  other_files
+  database_backups
+
+  @@map("tenant_storage_category")
+}
+
+/// Origin module that stored the physical object.
+enum TenantStorageSource {
+  uploaded_file
+  support_attachment
+  profile_image
+  release_asset
+  database_backup
+
+  @@map("tenant_storage_source")
+}
+
+/// Deduplicated ledger of every successfully stored object counting toward a tenant's storage usage.
+model TenantStorageObject {
+  id               String                @id @default(uuid(7)) @db.Uuid
+  tenantId         String                @map("tenant_id") @db.Uuid
+  tenant           Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  bucketName       String                @map("bucket_name") @db.VarChar(63)
+  storageKey       String                @map("storage_key") @db.VarChar(1024)
+  category         TenantStorageCategory
+  source           TenantStorageSource
+  sizeBytes        BigInt                @map("size_bytes")
+  mimeType         String?               @map("mime_type") @db.VarChar(127)
+  originalFilename String?               @map("original_filename") @db.VarChar(255)
+  etag             String?               @db.VarChar(128)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, bucketName, storageKey])
+  @@index([tenantId, category])
+  @@index([tenantId, source])
+  @@index([tenantId, createdAt])
+  @@map("tenant_storage_objects")
+}
+
+/// Pre-aggregated per-tenant, per-category counters for O(1) analytics reads.
+model TenantStorageCategoryUsage {
+  tenantId  String                @map("tenant_id") @db.Uuid
+  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  category  TenantStorageCategory
+  fileCount Int                   @default(0) @map("file_count")
+  usedBytes BigInt                @default(0) @map("used_bytes")
+  updatedAt DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([tenantId, category])
+  @@map("tenant_storage_category_usage")
+}
+
+/// Short-lived in-flight quota reservation preventing concurrent uploads/backups from exceeding quota
+/// without counting uncommitted, incomplete, or failed uploads in `storage_used_bytes`.
+model TenantStorageReservation {
+  id           String                @id @default(uuid(7)) @db.Uuid
+  tenantId     String                @map("tenant_id") @db.Uuid
+  tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  bucketName   String                @map("bucket_name") @db.VarChar(63)
+  storageKey   String                @map("storage_key") @db.VarChar(1024)
+  source       TenantStorageSource
+  reservedBytes BigInt               @map("reserved_bytes")
+  expiresAt    DateTime              @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([tenantId, expiresAt])
+  @@index([expiresAt])
+  @@map("tenant_storage_reservations")
 }

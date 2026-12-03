@@ -21,6 +21,7 @@ import { recordAudit } from "@/lib/audit";
 import { getControlDb } from "@/lib/db/control";
 import { sanitizeLogMessage } from "@/lib/log-sanitizer";
 import { readSecret } from "@/lib/secrets";
+import { StorageQuotaExceededError } from "@/lib/storage/errors";
 import {
   deleteRemoteObject,
   getPlatformStorageContext,
@@ -29,6 +30,10 @@ import {
   putRemoteObject,
   type StorageCredentials,
 } from "@/lib/storage/s3-client";
+import {
+  releaseStorageReservation,
+  reserveStorageQuotaForUpload,
+} from "@/lib/storage/tracking";
 import { isUuid } from "@/lib/uuid";
 import { canViewSupportTicket, getActorIdentitySummary, type SupportActor } from "./auth";
 import { getActiveSupportFormConfig } from "./config-service";
@@ -218,11 +223,19 @@ async function resolveSupportStorageTarget(tenantId: string): Promise<{
   bucketName: string;
   credentials: StorageCredentials;
 }> {
-  const bucket = await getControlDb().tenantBucket.findFirst({
-    where: { tenantId, status: "ready" },
-    select: { bucketName: true, accessKey: true, secretRef: true },
+  const tenant = await getControlDb().tenant.findUnique({
+    where: { id: tenantId },
+    select: {
+      status: true,
+      buckets: {
+        where: { status: "ready" },
+        take: 1,
+        select: { bucketName: true, accessKey: true, secretRef: true },
+      },
+    },
   });
-  if (bucket) {
+  const bucket = tenant?.buckets[0];
+  if (bucket && tenant?.status !== "suspended") {
     try {
       const secretKey = await readSecret(bucket.secretRef, "tenant_storage_secret");
       return {
@@ -359,17 +372,44 @@ export async function uploadPendingSupportAttachment(
   const sha256        = createHash("sha256").update(finalBuffer).digest("hex");
   const identity      = getActorIdentitySummary(actor);
 
-  await putRemoteObject(
-    storageTarget.bucketName,
-    storageKey,
-    finalBuffer,
-    sniffed.mimeType,
-    storageTarget.credentials,
-  );
+  let reservationId: string | null = null;
+  try {
+    const reserved = await reserveStorageQuotaForUpload({
+      tenantId: input.tenantId,
+      bucketName: storageTarget.bucketName,
+      storageKey,
+      incomingBytes: finalBuffer.byteLength,
+      source: "support_attachment",
+      allowExpiredSubscription: true,
+      createReservation: true,
+    });
+    reservationId = reserved.reservationId;
+  } catch (error) {
+    if (error instanceof StorageQuotaExceededError) {
+      return { ok: false, error: error.message };
+    }
+    throw error;
+  }
+
+  try {
+    await putRemoteObject(
+      storageTarget.bucketName,
+      storageKey,
+      finalBuffer,
+      sniffed.mimeType,
+      storageTarget.credentials,
+    );
+  } catch (error) {
+    await releaseStorageReservation(reservationId);
+    throw error;
+  }
 
   const db = getControlDb();
   try {
     const row = await db.$transaction(async (tx) => {
+      if (reservationId) {
+        await tx.tenantStorageReservation.deleteMany({ where: { id: reservationId } });
+      }
       const created = await tx.supportAttachment.create({
         data: {
           id: attachmentId,
@@ -425,6 +465,7 @@ export async function uploadPendingSupportAttachment(
       },
     };
   } catch (error) {
+    await releaseStorageReservation(reservationId);
     await deleteRemoteObject(storageTarget.bucketName, storageKey, storageTarget.credentials).catch(() => undefined);
     throw error;
   }

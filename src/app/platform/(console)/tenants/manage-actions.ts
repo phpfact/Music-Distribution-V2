@@ -20,6 +20,16 @@ import { clientIpFromForwardedFor } from "@/lib/platform-auth/rate-limit";
 import { openTenantDatabase } from "@/lib/workspace/context";
 import { MAX_PROFILE_IMAGE_BYTES } from "@/lib/storage/image";
 import {
+  ALL_STORAGE_CATEGORIES,
+  type StorageCategoryGroup,
+  type StorageCategoryKey,
+  type TrackedStorageObjectSummary,
+} from "@/lib/storage/analytics-rules";
+import {
+  listTenantStorageObjects,
+  reconcileTenantStorageLedger,
+} from "@/lib/storage/tracking";
+import {
   checkTenantDatabaseHealth,
   checkTenantStorageHealth,
   type ProfileImageChange,
@@ -410,4 +420,67 @@ export async function resetTenantMasterTwoFactorAction(
   } catch {
     return { ok: false, error: "Could not reach the tenant database to reset 2FA." };
   }
+}
+
+const VALID_STORAGE_OBJECT_FILTERS = new Set<string>([
+  "all",
+  "uploaded_files",
+  "database_backups",
+  ...ALL_STORAGE_CATEGORIES,
+]);
+
+/**
+ * Description: Reconcile one tenant's storage ledger, category breakdown, and total usage
+ *   against actual stored objects in MinIO AIStor.
+ * Input: Untrusted tenant ID.
+ * Output: `{ ok: true, totalBytes, objectCount }` or `{ ok: false, error }`.
+ * Use case: "Reconcile storage" button inside Storage Usage & Analytics on `/platform/tenants/[id]`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-03
+ * Last modified: 2026-12-03
+ */
+export async function reconcileTenantStorageDetailsAction(
+  tenantId: unknown,
+): Promise<{ ok: true; totalBytes: string; objectCount: number } | { ok: false; error: string }> {
+  const authorization = await authorizeActor("platform.tenants.storage");
+  if (!authorization.ok) return { ok: false, error: authorization.error };
+
+  const id     = text(tenantId);
+  const result = await reconcileTenantStorageLedger(
+    { actorType: "super_admin", actorId: authorization.actor.ownerId },
+    id,
+  );
+  if (result.ok) {
+    revalidateTenant(id);
+    revalidatePath("/platform/subscriptions");
+  }
+  return result;
+}
+
+/**
+ * Description: Load tracked storage object records for one category or group on demand
+ *   when opening a CountDetails popup on the Tenant Detail Page.
+ * Input: Untrusted tenant ID and category/group filter.
+ * Output: `{ ok: true, objects }` or `{ ok: false, error }`.
+ * Use case: Count Transparency popups in Storage Usage & Analytics (`/platform/tenants/[id]`).
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-03
+ * Last modified: 2026-12-03
+ */
+export async function listTenantStorageObjectsAction(
+  tenantId: unknown,
+  rawFilter: unknown,
+): Promise<{ ok: true; objects: TrackedStorageObjectSummary[] } | { ok: false; error: string }> {
+  const authorization = await authorizeActor("platform.tenants.view");
+  if (!authorization.ok) return { ok: false, error: authorization.error };
+
+  const id     = text(tenantId);
+  const filter = text(rawFilter);
+  const safeFilter: "all" | StorageCategoryGroup | StorageCategoryKey =
+    VALID_STORAGE_OBJECT_FILTERS.has(filter)
+      ? (filter as "all" | StorageCategoryGroup | StorageCategoryKey)
+      : "all";
+
+  const objects = await listTenantStorageObjects(id, safeFilter, 50);
+  return { ok: true, objects };
 }

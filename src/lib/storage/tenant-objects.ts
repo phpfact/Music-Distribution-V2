@@ -9,10 +9,13 @@ import "server-only";
  */
 import { getControlDb } from "@/lib/db/control";
 import { readSecret } from "@/lib/secrets";
+import type { StorageCategoryKey, StorageSourceKey } from "./analytics-rules";
 import {
-  decrementTenantStorageBytes,
-  reserveTenantStorageBytes,
-} from "@/lib/subscriptions/quotas";
+  commitStoredFile,
+  releaseStorageReservation,
+  removeTrackedStoredFile,
+  reserveStorageQuotaForUpload,
+} from "./tracking";
 import { UUID_PATTERN } from "@/lib/uuid";
 import { validateTenantObjectKey } from "./rules";
 import {
@@ -113,44 +116,62 @@ function assertValidKey(rawKey: string): string {
   return result.value;
 }
 
+export type UploadTenantObjectOptions = {
+  source?: StorageSourceKey;
+  category?: StorageCategoryKey;
+  originalFilename?: string | null;
+};
+
 /**
- * Description: Upload an object into the resolved tenant's dedicated bucket only.
- * Input: Tenant UUID, relative object key, bytes and optional content type.
+ * Description: Upload an object into the resolved tenant's dedicated bucket only,
+ *   enforcing unified quota reservation before upload and recording category analytics on commit.
+ * Input: Tenant UUID, relative object key, bytes, optional content type, and tracking metadata.
  * Output: Uploaded key and ETag.
  * Use case: Isolated tenant asset uploads.
  * Author: Mr. Sachin Sharma
  * Created: 2026-11-28
- * Last modified: 2026-11-28
+ * Last modified: 2026-12-03
  */
 export async function uploadTenantObject(
   tenantId: string,
   rawKey: string,
   bytes: Uint8Array,
   contentType = "application/octet-stream",
+  options: UploadTenantObjectOptions = {},
 ): Promise<{ key: string; etag: string | null }> {
   const key = assertValidKey(rawKey);
   const ctx = await resolveTenantStorageContext(tenantId);
 
-  // Check if an object already exists at this key so overwrites adjust net bytes.
-  let previousSize = 0;
-  try {
-    const existing = await listRemoteObjects(ctx.bucketName, { prefix: key, maxKeys: 10 }, ctx.credentials);
-    previousSize = existing.objects.find((obj) => obj.key === key)?.size ?? 0;
-  } catch {
-    previousSize = 0;
-  }
+  const source = options.source ?? "uploaded_file";
+  const { reservationId } = await reserveStorageQuotaForUpload({
+    tenantId,
+    bucketName: ctx.bucketName,
+    storageKey: key,
+    incomingBytes: bytes.byteLength,
+    source,
+    allowExpiredSubscription: false,
+    createReservation: true,
+  });
 
-  // Reserve incoming bytes atomically before sending to object storage.
-  await reserveTenantStorageBytes(tenantId, bytes.byteLength);
   try {
     const { etag } = await putRemoteObject(ctx.bucketName, key, bytes, contentType, ctx.credentials);
-    if (previousSize > 0) {
-      await decrementTenantStorageBytes(tenantId, previousSize).catch(() => {});
-    }
+    await commitStoredFile({
+      tenantId,
+      bucketName: ctx.bucketName,
+      storageKey: key,
+      sizeBytes: bytes.byteLength,
+      source,
+      category: options.category,
+      mimeType: contentType,
+      originalFilename: options.originalFilename ?? key.split("/").pop() ?? null,
+      etag,
+      reservationId,
+      enforceQuota: false,
+    });
     return { key, etag };
   } catch (error) {
-    // Roll back reservation so failed or aborted uploads never inflate tracked usage.
-    await decrementTenantStorageBytes(tenantId, bytes.byteLength).catch(() => {});
+    // Release reservation so failed or aborted uploads never inflate tracked usage.
+    await releaseStorageReservation(reservationId);
     throw error;
   }
 }
@@ -193,9 +214,12 @@ export async function deleteTenantObject(tenantId: string, rawKey: string): Prom
     objectSize = 0;
   }
   await deleteRemoteObject(ctx.bucketName, key, ctx.credentials);
-  if (objectSize > 0) {
-    await decrementTenantStorageBytes(tenantId, objectSize).catch(() => {});
-  }
+  await removeTrackedStoredFile({
+    tenantId,
+    bucketName: ctx.bucketName,
+    storageKey: key,
+    fallbackSizeBytes: objectSize,
+  }).catch(() => {});
 }
 
 /**

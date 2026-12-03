@@ -11,7 +11,7 @@
  * the keys of the ids it used.
  */
 import { randomBytes, randomUUID } from "node:crypto";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Client } from "pg";
@@ -24,6 +24,7 @@ import { hashPassword, verifyPassword } from "@/lib/platform-auth/password";
 import { testDatabaseLogin } from "@/lib/provisioning";
 import { scramSha256Verifier } from "@/lib/provisioning/scram";
 import { readSecret } from "@/lib/secrets";
+import { getTenantStorageCredentials, listRemoteObjects } from "@/lib/storage/s3-client";
 import {
   createTenant,
   type CreateTenantInput,
@@ -270,13 +271,23 @@ async function setStatus(id: string, status: string): Promise<void> {
   await db.query("UPDATE tenants SET status = $2::tenant_status WHERE id = $1", [id, status]);
 }
 
+async function listProfileKeysInBucket(tenantId: string): Promise<string[]> {
+  const bucket = await getControlDb().tenantBucket.findFirst({
+    where: { tenantId, status: "ready" },
+    select: { bucketName: true, accessKey: true, secretRef: true },
+  });
+  if (!bucket) return [];
+  const secretKey = await readSecret(bucket.secretRef, "tenant_storage_secret");
+  const creds     = getTenantStorageCredentials(bucket.accessKey, secretKey);
+  const listed    = await listRemoteObjects(bucket.bucketName, { prefix: `tenants/${tenantId}/profile/` }, creds);
+  return listed.objects.map((obj) => obj.key);
+}
+
 async function fileExists(key: string): Promise<boolean> {
-  try {
-    await access(path.join(storageRoot, key));
-    return true;
-  } catch {
-    return false;
-  }
+  const tenantId = key.split("/")[1] ?? "";
+  if (!tenantId) return false;
+  const keys = await listProfileKeysInBucket(tenantId);
+  return keys.includes(key);
 }
 
 async function adminRows(database: string): Promise<{ username: string | null; email: string; password_hash: string | null }[]> {
@@ -516,9 +527,8 @@ describe("updateTenantProfile", () => {
     }
     expect((await tenantRow(id)).profile_image_key).toBe(original);
     expect(await fileExists(original)).toBe(true);
-    const { readdir } = await import("node:fs/promises");
-    const files = await readdir(path.join(storageRoot, "tenants", id, "profile"));
-    expect(files).toStrictEqual([path.basename(original)]);
+    const files = await listProfileKeysInBucket(id);
+    expect(files).toStrictEqual([original]);
   });
 });
 

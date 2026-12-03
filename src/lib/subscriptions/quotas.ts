@@ -1,14 +1,16 @@
 import "server-only";
 import type { Prisma as TenantPrisma, PrismaClient as TenantPrismaClient } from "@/generated/prisma/tenant/client";
 import type { SubscriptionStatus } from "@/generated/prisma/control/client";
-import { recordAudit, type AuditEntry } from "@/lib/audit";
+import type { AuditEntry } from "@/lib/audit";
 import { getControlDb } from "@/lib/db/control";
 import { openTenantDatabase } from "@/lib/workspace/context";
-import { readSecret } from "@/lib/secrets";
-import { getTenantStorageCredentials, listRemoteObjects } from "@/lib/storage/s3-client";
+import { StorageQuotaExceededError } from "@/lib/storage/errors";
+import { reconcileTenantStorageLedger } from "@/lib/storage/tracking";
 import { UUID_PATTERN } from "@/lib/uuid";
 import { formatStorageBytes } from "./date-math";
 import { resolveEffectiveLimits, resolveEffectiveStatus } from "./subscriptions";
+
+export { StorageQuotaExceededError };
 
 type TenantQueryClient = TenantPrisma.TransactionClient | TenantPrismaClient;
 
@@ -36,16 +38,6 @@ export type TenantQuotaUsageSnapshot = {
     overLimit: boolean;
   };
 };
-
-export class StorageQuotaExceededError extends Error {
-  constructor(
-    readonly code: "no_subscription" | "subscription_inactive" | "quota_exceeded",
-    message: string,
-  ) {
-    super(message);
-    this.name = "StorageQuotaExceededError";
-  }
-}
 
 /**
  * Description: Count all non-primary tenant staff accounts (active and disabled).
@@ -302,9 +294,14 @@ export async function reserveTenantStorageBytes(
     }
 
     const limits = resolveEffectiveLimits(sub);
+    const activeReservations = await tx.tenantStorageReservation.aggregate({
+      where: { tenantId, expiresAt: { gte: now } },
+      _sum: { reservedBytes: true },
+    });
+    const reservedBytes = activeReservations._sum.reservedBytes ?? 0n;
     if (
       limits.storageLimitBytes !== null &&
-      sub.tenant.storageUsedBytes + BigInt(safeBytes) > limits.storageLimitBytes
+      sub.tenant.storageUsedBytes + reservedBytes + BigInt(safeBytes) > limits.storageLimitBytes
     ) {
       throw new StorageQuotaExceededError(
         "quota_exceeded",
@@ -360,51 +357,5 @@ export async function reconcileTenantStorageUsage(
   actor: Pick<AuditEntry, "actorType" | "actorId">,
   tenantId: string,
 ): Promise<{ ok: true; totalBytes: string; objectCount: number } | { ok: false; error: string }> {
-  if (!UUID_PATTERN.test(tenantId)) return { ok: false, error: "Invalid tenant ID." };
-
-  const db = getControlDb();
-  const bucket = await db.tenantBucket.findFirst({
-    where: { tenantId, status: "ready" },
-    select: { bucketName: true, accessKey: true, secretRef: true },
-  });
-  if (!bucket) return { ok: false, error: "No ready storage bucket is assigned to this tenant." };
-
-  const secretKey = await readSecret(bucket.secretRef, "tenant_storage_secret");
-  const credentials = getTenantStorageCredentials(bucket.accessKey, secretKey);
-
-  let totalBytes = BigInt(0);
-  let objectCount = 0;
-  let continuationToken: string | undefined;
-
-  do {
-    const page = await listRemoteObjects(
-      bucket.bucketName,
-      { maxKeys: 1000, continuationToken },
-      credentials,
-    );
-    for (const obj of page.objects) {
-      totalBytes += BigInt(Math.max(0, Math.trunc(obj.size)));
-      objectCount += 1;
-    }
-    continuationToken = page.isTruncated ? (page.nextContinuationToken ?? undefined) : undefined;
-  } while (continuationToken);
-
-  const now = new Date();
-  await db.$transaction(async (tx) => {
-    await tx.tenant.update({
-      where: { id: tenantId },
-      data: { storageUsedBytes: totalBytes, storageReconciledAt: now },
-    });
-    await recordAudit(tx, {
-      actorType: actor.actorType,
-      actorId: actor.actorId,
-      tenantId,
-      action: "storage.reconciled",
-      targetType: "tenant",
-      targetId: tenantId,
-      metadata: { totalBytes: totalBytes.toString(), objectCount },
-    });
-  });
-
-  return { ok: true, totalBytes: totalBytes.toString(), objectCount };
+  return reconcileTenantStorageLedger(actor, tenantId);
 }

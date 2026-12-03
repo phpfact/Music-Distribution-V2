@@ -7,6 +7,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { getControlDb } from "@/lib/db/control";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import { StorageQuotaExceededError } from "@/lib/storage/errors";
+import { commitStoredFileInTx } from "@/lib/storage/tracking";
 import { isUuid } from "@/lib/uuid";
 import {
   canReplyToSupportTicket,
@@ -336,6 +338,10 @@ export async function sendSupportMessage(
         id: string;
         isImage: boolean;
         originalFilename: string;
+        bucketName: string;
+        storageKey: string;
+        sizeBytes: bigint;
+        mimeType: string;
       }> = [];
 
       if (attachmentIds.length > 0) {
@@ -347,7 +353,15 @@ export async function sendSupportMessage(
             uploaderUserId: identity.userId,
             status: "pending",
           },
-          select: { id: true, isImage: true, originalFilename: true },
+          select: {
+            id: true,
+            isImage: true,
+            originalFilename: true,
+            bucketName: true,
+            storageKey: true,
+            sizeBytes: true,
+            mimeType: true,
+          },
         });
         if (pending.length !== attachmentIds.length) {
           throw new Error("INVALID_ATTACHMENTS");
@@ -393,10 +407,26 @@ export async function sendSupportMessage(
       });
 
       if (attachedRows.length > 0) {
-        await tx.supportAttachment.updateMany({
-          where: { id: { in: attachmentIds } },
+        const updated = await tx.supportAttachment.updateMany({
+          where: { id: { in: attachmentIds }, status: "pending" },
           data: { ticketId, messageId, status: "attached", expiresAt: null },
         });
+        if (updated.count !== attachedRows.length) {
+          throw new Error("INVALID_ATTACHMENTS");
+        }
+        for (const att of attachedRows) {
+          await commitStoredFileInTx(tx, {
+            tenantId: ticket.tenantId,
+            bucketName: att.bucketName,
+            storageKey: att.storageKey,
+            sizeBytes: Number(att.sizeBytes),
+            source: "support_attachment",
+            mimeType: att.mimeType,
+            originalFilename: att.originalFilename,
+            enforceQuota: true,
+            allowExpiredSubscription: true,
+          });
+        }
       }
 
       const hydrated = await tx.supportMessage.findUniqueOrThrow({
@@ -501,6 +531,9 @@ export async function sendSupportMessage(
 
     return { ok: true, message: payload };
   } catch (err) {
+    if (err instanceof StorageQuotaExceededError) {
+      return { ok: false, status: 400, error: err.message };
+    }
     if (err instanceof Error && err.message === "INVALID_ATTACHMENTS") {
       return {
         ok: false,

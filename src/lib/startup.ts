@@ -41,7 +41,10 @@ export async function startRuntimeServices(): Promise<void> {
   const { startNotificationQueueWorker } = await import("./notifications/queue");
   startNotificationQueueWorker();
 
-  const globalRef = globalThis as unknown as { __mdSupportCleanupTimer?: ReturnType<typeof setInterval> };
+  const globalRef = globalThis as unknown as {
+    __mdSupportCleanupTimer?: ReturnType<typeof setInterval>;
+    __mdStorageReconcileTimer?: ReturnType<typeof setInterval>;
+  };
   if (!globalRef.__mdSupportCleanupTimer) {
     globalRef.__mdSupportCleanupTimer = setInterval(() => {
       import("./support/attachments")
@@ -51,5 +54,15 @@ export async function startRuntimeServices(): Promise<void> {
         });
     }, 60 * 60 * 1000);
     globalRef.__mdSupportCleanupTimer.unref?.();
+  }
+  if (!globalRef.__mdStorageReconcileTimer) {
+    globalRef.__mdStorageReconcileTimer = setInterval(() => {
+      import("./storage/tracking")
+        .then(({ runBackgroundStorageReconciliation }) => runBackgroundStorageReconciliation())
+        .catch((error) => {
+          console.error("[storage] background storage reconciliation failed:", error);
+        });
+    }, 6 * 60 * 60 * 1000);
+    globalRef.__mdStorageReconcileTimer.unref?.();
   }
 }

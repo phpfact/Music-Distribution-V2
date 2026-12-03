@@ -18,7 +18,8 @@ import { recordAudit } from "@/lib/audit";
 import { getControlDb } from "@/lib/db/control";
 import { getEnv } from "@/lib/env";
 import { sanitizeLogMessage } from "@/lib/log-sanitizer";
-import { createSecret, readSecret } from "@/lib/secrets";
+import { readSecret, createSecret } from "@/lib/secrets";
+import { reconcileTenantStorageLedger } from "./tracking";
 import { UUID_PATTERN } from "@/lib/uuid";
 import {
   parseStorageMode,
@@ -818,6 +819,13 @@ export async function assignBucketToExistingTenant(
     if (tenant.status === "suspended") {
       await setStorageUserStatus(prepared.accessKey, "disabled").catch((err) => {
         console.error(`[storage] could not suspend new bucket identity for ${tenantId}: ${sanitizeLogMessage(String(err))}`);
+      });
+    } else if (prepared.assignmentMode === "manual") {
+      await reconcileTenantStorageLedger(
+        { actorType: "super_admin", actorId: actor.ownerId },
+        tenantId,
+      ).catch((err) => {
+        console.error(`[storage] initial bucket reconciliation failed for ${tenantId}: ${sanitizeLogMessage(String(err))}`);
       });
     }
 

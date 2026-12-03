@@ -18,9 +18,18 @@ import { normalizeCustomDomainInput } from "@/lib/domains/idn";
 import { validateSubdomainLabel } from "@/lib/domains/rules";
 import { getEnv } from "@/lib/env";
 import { describeError } from "@/lib/platform-auth/session";
-import { deleteStoredFile } from "@/lib/storage/files";
 import { validateProfileImage } from "@/lib/storage/image";
-import { storeProfileImage } from "@/lib/storage/profile-images";
+import {
+  deleteProfileImageObject,
+  prepareNormalizedProfileImage,
+  type UploadedProfileImage,
+  uploadPreparedProfileImage,
+} from "@/lib/storage/profile-images";
+import {
+  commitStoredFileInTx,
+  releaseStorageReservation,
+  removeTrackedStoredFileInTx,
+} from "@/lib/storage/tracking";
 import { generateVerificationToken } from "@/lib/tenants/generate";
 import {
   type RuleResult,
@@ -358,9 +367,21 @@ function editField(kind: NameKind): UpdateTenantField | null {
  * Created: 2026-10-14
  * Last modified: 2026-10-15
  */
-async function discardFile(key: string | null, why: string): Promise<void> {
+async function discardFile(
+  tenantId: string,
+  key: string | null,
+  why: string,
+  bucketNameHint?: string,
+  reservationId?: string | null,
+): Promise<void> {
+  if (reservationId) {
+    await releaseStorageReservation(reservationId);
+  }
   if (!key) return;
-  await deleteStoredFile(key).catch((error: unknown) => {
+  await deleteProfileImageObject(tenantId, key, {
+    bucketNameHint,
+    removeFromLedger: false,
+  }).catch((error: unknown) => {
     console.error(`[tenants] could not remove ${why} profile image: ${describeError(error)}`);
   });
 }
@@ -500,13 +521,21 @@ export async function updateTenantProfile(
     return UNAVAILABLE;
   }
 
-  // A new image is stored before the transaction (files are not transactional).
+  // A new image is stored in MinIO with a reservation before the transaction (S3 is not transactional).
+  let uploadedImage: UploadedProfileImage | null = null;
   let newImageKey: string | null = null;
   if (next.image.action === "replace") {
     try {
-      const stored = await storeProfileImage(id, next.image.bytes);
+      const prepared = await prepareNormalizedProfileImage(id, next.image.bytes);
+      if (!prepared.ok) return { ok: false, reason: "validation", fieldErrors: { profileImage: prepared.error } };
+      const stored = await uploadPreparedProfileImage({
+        tenantId: id,
+        prepared: prepared.value,
+        reserveQuota: true,
+      });
       if (!stored.ok) return { ok: false, reason: "validation", fieldErrors: { profileImage: stored.error } };
-      newImageKey = stored.value;
+      uploadedImage = stored.value;
+      newImageKey   = stored.value.key;
     } catch (error) {
       console.error(`[tenants] could not store a profile image: ${describeError(error)}`);
       return { ok: false, reason: "unavailable", message: "The profile image could not be saved. Try again." };
@@ -582,6 +611,37 @@ export async function updateTenantProfile(
         }
       }
 
+      if (changed.has("profileImage")) {
+        if (snapshot.profileImageKey) {
+          const prevLedger = await tx.tenantStorageObject.findFirst({
+            where: { tenantId: id, storageKey: snapshot.profileImageKey },
+            select: { bucketName: true },
+          });
+          if (prevLedger) {
+            await removeTrackedStoredFileInTx(tx, {
+              tenantId: id,
+              bucketName: prevLedger.bucketName,
+              storageKey: snapshot.profileImageKey,
+            });
+          }
+        }
+        if (uploadedImage) {
+          await commitStoredFileInTx(tx, {
+            tenantId: id,
+            bucketName: uploadedImage.bucketName,
+            storageKey: uploadedImage.key,
+            sizeBytes: uploadedImage.sizeBytes,
+            source: "profile_image",
+            category: "images",
+            mimeType: uploadedImage.contentType,
+            originalFilename: uploadedImage.key.split("/").pop() ?? null,
+            etag: uploadedImage.etag,
+            reservationId: uploadedImage.reservationId,
+            enforceQuota: false,
+          });
+        }
+      }
+
       stage = "other";
       await recordAudit(tx, {
         ...ownerAudit(actor),
@@ -602,17 +662,19 @@ export async function updateTenantProfile(
       if (!outcome.ok) {
         if (controlCommitted) {
           // The new image is referenced by the committed profile: retain it.
-          if (changed.has("profileImage")) await discardFile(current.profileImageKey, "the previous");
+          if (changed.has("profileImage")) await discardFile(id, current.profileImageKey, "the previous");
           return { ok: false, reason: "unavailable", message: "The profile was saved, but the administrator identity is waiting to synchronize. Retry the edit to finish synchronization." };
         }
-        await discardFile(newImageKey, "an unused");
+        await discardFile(id, newImageKey, "an unused", uploadedImage?.bucketName, uploadedImage?.reservationId);
         return adminSyncFailure(outcome);
       }
     } else {
       await commitProfile();
     }
   } catch (error) {
-    if (!controlCommitted) await discardFile(newImageKey, "an unused");
+    if (!controlCommitted) {
+      await discardFile(id, newImageKey, "an unused", uploadedImage?.bucketName, uploadedImage?.reservationId);
+    }
     if (error instanceof StateMismatch) {
       const exists = await getControlDb().tenant.count({ where: { id } }).catch(() => 1);
       return exists === 0 ? NOT_FOUND : { ok: false, reason: "invalid_state", message: "This tenant changed while the form was being saved. Reload the form and try again." };
@@ -627,7 +689,7 @@ export async function updateTenantProfile(
   }
 
   // The old file goes only once the row no longer points to it.
-  if (changed.has("profileImage")) await discardFile(current.profileImageKey, "the previous");
+  if (changed.has("profileImage")) await discardFile(id, current.profileImageKey, "the previous");
 
   let dnsPending = changed.has("customDomain") && next.customDomain !== null;
   if (changed.has("subdomain")) {

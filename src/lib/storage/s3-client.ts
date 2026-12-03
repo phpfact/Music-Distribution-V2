@@ -153,6 +153,31 @@ export function getPlatformStorageContext(): { bucketName: string; credentials: 
   };
 }
 
+/**
+ * Description: Build backup-bucket S3 credentials (`md-backups`) from runtime env.
+ * Input: None.
+ * Output: `{ bucketName, credentials }` or null when backup credentials are not configured.
+ * Use case: Background reconciliation and future tenant database backup storage.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-03
+ * Last modified: 2026-12-03
+ */
+export function getBackupStorageContext(): { bucketName: string; credentials: StorageCredentials } | null {
+  const { aistor } = getEnv();
+  const accessKey  = process.env.AISTOR_BACKUP_ACCESS_KEY?.trim() || "md-backup";
+  const secretKey  = process.env.AISTOR_BACKUP_SECRET_KEY?.trim() || "";
+  if (!secretKey) return null;
+  const scheme = aistor.useSsl ? "https" : "http";
+  return {
+    bucketName: "md-backups",
+    credentials: {
+      endpoint: `${scheme}://${aistor.host}:${aistor.port}`,
+      accessKey,
+      secretKey,
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // AWS SigV4 + MinIO madmin payload encryption
 

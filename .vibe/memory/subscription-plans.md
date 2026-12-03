@@ -15,11 +15,11 @@
 - **Counting Rules:**
   - **Sub-tenants:** All non-primary tenant staff users (`customerId = null`, `isPrimary = false`), including disabled users. Primary owner is excluded.
   - **Customers:** All main customers (`parentId = null`), including suspended customers. Sub-customers are excluded.
-  - **Storage:** Exact bytes (`1 GB = 1024^3 bytes`) tracked on `Tenant.storageUsedBytes` with atomic reservation/rollback on upload, decrement on delete, and S3 bucket reconciliation.
+  - **Storage:** Exact bytes (`1 GB = 1024^3 bytes`) tracked on `Tenant.storageUsedBytes` with unified quota enforcement and category-wise breakdown (`tenant_storage_objects`, `tenant_storage_category_usage`, `tenant_storage_reservations`) across uploaded files, profile images, submitted support attachments, and future database backups, plus S3 bucket reconciliation (`src/lib/storage/tracking.ts`).
 - **Downgrades & Expiry:** Over-limit tenants keep read access to existing data while new creations/uploads are blocked. `/tenant/subscription` remains accessible (`tenant.subscription` is a core module) so expired tenants can always renew or upgrade.
 
 ## Database & Security
-- Control-plane tables: `plans`, `tenant_subscriptions`, `subscription_invoices`, plus `tenants.storage_used_bytes`.
+- Control-plane tables: `plans`, `tenant_subscriptions`, `subscription_invoices`, `tenant_storage_objects`, `tenant_storage_category_usage`, `tenant_storage_reservations`, plus `tenants.storage_used_bytes`.
 - Indexes on `(status)`, `(current_period_end)`, `(status, current_period_end)`, and partial unique index on `plans.is_default = true`.
 - Concurrency protection via `SELECT ... FOR UPDATE` on `tenant_subscriptions` / `tenants` and `pg_advisory_xact_lock` on tenant DB quota checks.
 - Platform permissions: `platform.subscriptions.view`, `platform.subscriptions.plans`, `platform.subscriptions.manage`.

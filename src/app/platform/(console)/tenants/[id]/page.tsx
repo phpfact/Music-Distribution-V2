@@ -10,6 +10,8 @@ import type { TenantModuleGroups } from "@/lib/authz/module-model";
 import { listTenantModules } from "@/lib/authz/module-service";
 import { requirePlatformAccess } from "@/lib/authz/platform";
 import { getControlDb } from "@/lib/db/control";
+import { type TenantStorageAnalyticsSnapshot } from "@/lib/storage/analytics-rules";
+import { getTenantStorageAnalytics } from "@/lib/storage/tracking";
 import { getTenantDetails, type TenantDetails } from "@/lib/tenants/service";
 import { openTenantDatabase } from "@/lib/workspace/context";
 import { Avatar } from "../../_components/avatar";
@@ -49,6 +51,7 @@ import { DatabasePassword } from "./_components/database-password";
 import { DomainCheck } from "./_components/domain-check";
 import { HealthCheckControl } from "./_components/health-check";
 import { ResetMasterPassword } from "./_components/reset-master-password";
+import { StorageAnalyticsView } from "./_components/storage-analytics";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -61,10 +64,11 @@ const SECTIONS = {
   profile:  { id: "tenant-personal-information", title: "Personal Information", icon: "user" },
   login:    { id: "tenant-login-information", title: "Login Information", icon: "key-round" },
   database: { id: "tenant-database-information", title: "Database Information", icon: "database" },
-  domains:  { id: "tenant-domain-information", title: "Domain Information", icon: "globe" },
-  storage:  { id: "tenant-storage-information", title: "Storage Information", icon: "hard-drive" },
-  modules:  { id: "tenant-module-access", title: "Module Access", icon: "layout-grid" },
-  history:  { id: "tenant-status-history", title: "Status History", icon: "clock" },
+  domains:          { id: "tenant-domain-information", title: "Domain Information", icon: "globe" },
+  storage:          { id: "tenant-storage-information", title: "Storage Information", icon: "hard-drive" },
+  storageAnalytics: { id: "tenant-storage-analytics", title: "Storage Usage & Analytics", icon: "bar-chart-3" },
+  modules:          { id: "tenant-module-access", title: "Module Access", icon: "layout-grid" },
+  history:          { id: "tenant-status-history", title: "Status History", icon: "clock" },
 } as const satisfies Record<string, { id: string; title: string; icon: IconName }>;
 
 /** What the signed-in owner may do on this page (decided on the server per request). */
@@ -164,8 +168,11 @@ export default async function TenantDetailsPage({
   const { id } = await params;
   const tenant = await loadTenant(id);
   if (!tenant) notFound();
-  // The tenant's panel modules and their switches (control plane, read fresh).
-  const modules = await listTenantModules(getControlDb(), tenant.id);
+  // The tenant's panel modules and pre-aggregated storage analytics (control plane, O(1) read).
+  const [modules, storageAnalytics] = await Promise.all([
+    listTenantModules(getControlDb(), tenant.id),
+    getTenantStorageAnalytics(tenant.id),
+  ]);
 
   let masterTwoFactorEnabled: boolean | null = null;
   if (tenant.database.schemaStatus === "current") {
@@ -300,6 +307,14 @@ export default async function TenantDetailsPage({
           </div>
 
           <StorageCard tenant={tenant} canManageStorage={can.storage} />
+
+          {storageAnalytics ? (
+            <StorageAnalyticsCard
+              tenant={tenant}
+              analytics={storageAnalytics}
+              canManageStorage={can.storage}
+            />
+          ) : null}
 
           <ModulesCard tenantId={tenant.id} modules={modules} canManage={can.modules} />
 
@@ -1219,6 +1234,43 @@ function ModulesCard({
           { id: "customer-panel", title: "Customer panel", modules: modules.customer },
         ]}
         canManage={canManage}
+      />
+    </DetailCard>
+  );
+}
+
+/**
+ * Description: Render the Storage Usage & Analytics section on the Tenant Detail Page.
+ * Input: The tenant details DTO, pre-aggregated analytics snapshot, and storage manage permission.
+ * Output: DetailCard containing unified allocation overview, visual progress bars, and
+ *   category-wise breakdown (Videos, Audio, Images, Documents, Other Files, Database Backups).
+ * Use case: `/platform/tenants/[id]`.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-03
+ * Last modified: 2026-12-03
+ */
+function StorageAnalyticsCard({
+  tenant,
+  analytics,
+  canManageStorage,
+}: {
+  tenant: TenantDetails;
+  analytics: TenantStorageAnalyticsSnapshot;
+  canManageStorage: boolean;
+}) {
+  return (
+    <DetailCard
+      id={SECTIONS.storageAnalytics.id}
+      title={SECTIONS.storageAnalytics.title}
+      icon={SECTIONS.storageAnalytics.icon}
+    >
+      <StorageAnalyticsView
+        tenantId={tenant.id}
+        tenantName={tenant.name}
+        tenantStatus={tenant.status}
+        analytics={analytics}
+        canManageStorage={canManageStorage}
+        hasReadyBucket={tenant.storage?.status === "ready"}
       />
     </DetailCard>
   );

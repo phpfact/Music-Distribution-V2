@@ -10,6 +10,8 @@ import { recordAudit } from "@/lib/audit";
 import { loadPlatformAccess } from "@/lib/authz/platform-access";
 import { getControlDb } from "@/lib/db/control";
 import { toUtcDateRangeBounds, type DateRangeInput } from "@/lib/platform/date-range";
+import { StorageQuotaExceededError } from "@/lib/storage/errors";
+import { commitStoredFileInTx } from "@/lib/storage/tracking";
 import { isUuid } from "@/lib/uuid";
 import { openTenantDatabase } from "@/lib/workspace/context";
 import {
@@ -380,8 +382,16 @@ export async function createSupportTicket(
   try {
     const createdTicket = await db.$transaction(async (tx) => {
       // Verify pending attachments ownership atomically.
+      let pendingAtts: Array<{
+        id: string;
+        bucketName: string;
+        storageKey: string;
+        sizeBytes: bigint;
+        mimeType: string;
+        originalFilename: string;
+      }> = [];
       if (attachmentIds.length > 0) {
-        const pendingAtts = await tx.supportAttachment.findMany({
+        pendingAtts = await tx.supportAttachment.findMany({
           where: {
             id: { in: attachmentIds },
             tenantId: actor.tenantId,
@@ -389,7 +399,14 @@ export async function createSupportTicket(
             uploaderUserId: identity.userId,
             status: "pending",
           },
-          select: { id: true },
+          select: {
+            id: true,
+            bucketName: true,
+            storageKey: true,
+            sizeBytes: true,
+            mimeType: true,
+            originalFilename: true,
+          },
         });
         if (pendingAtts.length !== attachmentIds.length) {
           throw new Error("INVALID_ATTACHMENTS");
@@ -458,11 +475,27 @@ export async function createSupportTicket(
         });
       }
 
-      if (attachmentIds.length > 0) {
-        await tx.supportAttachment.updateMany({
-          where: { id: { in: attachmentIds } },
+      if (pendingAtts.length > 0) {
+        const updated = await tx.supportAttachment.updateMany({
+          where: { id: { in: attachmentIds }, status: "pending" },
           data: { ticketId, status: "attached", expiresAt: null },
         });
+        if (updated.count !== pendingAtts.length) {
+          throw new Error("INVALID_ATTACHMENTS");
+        }
+        for (const att of pendingAtts) {
+          await commitStoredFileInTx(tx, {
+            tenantId: actor.tenantId,
+            bucketName: att.bucketName,
+            storageKey: att.storageKey,
+            sizeBytes: Number(att.sizeBytes),
+            source: "support_attachment",
+            mimeType: att.mimeType,
+            originalFilename: att.originalFilename,
+            enforceQuota: true,
+            allowExpiredSubscription: true,
+          });
+        }
       }
 
       await tx.supportTicketStatusHistory.create({
@@ -536,6 +569,9 @@ export async function createSupportTicket(
 
     return { ok: true, ticketId: createdTicket.id, ticketNumber: createdTicket.ticketNumber };
   } catch (err) {
+    if (err instanceof StorageQuotaExceededError) {
+      return { ok: false, error: err.message };
+    }
     if (err instanceof Error && err.message === "INVALID_ATTACHMENTS") {
       return { ok: false, error: "One or more attached files expired or are invalid. Re-upload and try again." };
     }

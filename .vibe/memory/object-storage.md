@@ -8,7 +8,7 @@
   bucket and separate backup storage.
 - **Business goal:** strict tenant isolation for files and backups
   (PRD §4.9, §4.10, §5.7; TRD §6.3, §9, §11, §14).
-- **Status (2026-11-28):** Phase 1 (Docker setup) + Phase 2 **Tenant Bucket Allocation, Manual Selection & Storage Isolation** implemented. Remaining future items: migrating profile avatars from local disk (`STORAGE_ROOT`), automated DB backups into AIStor, and tenant storage quota alerting.
+- **Status (2026-12-03):** Phase 1 (Docker setup) + Phase 2 (Tenant Bucket Allocation, Manual Selection & Storage Isolation) + Phase 3 (**Tenant Storage Usage & Analytics, MinIO Profile Image Migration, Support Attachment Accounting & Unified Backup Quota Architecture**) implemented. Remaining future items: automated DB backups into AIStor and tenant storage quota alerting.
 
 ## Features
 
@@ -99,7 +99,24 @@
   procedure).
 - Pre-existing tenants without a `tenant_buckets` row remain valid and can be
   assigned a bucket retroactively via `/platform/tenants/[id]`; profile avatars
-  continue using local `STORAGE_ROOT` (`src/lib/storage/profile-images.ts`).
+  are now uploaded directly to the tenant's MinIO AIStor bucket (`src/lib/storage/profile-images.ts`,
+  with read fallback to legacy local `STORAGE_ROOT` files) and counted under the
+  `images` category.
+- **Unified Single Storage Allocation (`src/lib/storage/tracking.ts`):** Uploaded
+  files (`uploaded_file`, `profile_image`, attached `support_attachment`, `release_asset`)
+  and future `database_backup` objects share the exact same tenant allocation
+  (`Plan.storageLimitGb` / `TenantSubscription` override). Failed, incomplete, or
+  temporary (`pending` support attachment) uploads use short-lived `tenant_storage_reservations`
+  and never count in `storage_used_bytes` or analytics until committed.
+- **Category Breakdown:** `videos`, `audio`, `images`, `documents`, `other_files`
+  (Uploaded Files), and `database_backups` (Database Backup Files), pre-aggregated
+  in `tenant_storage_category_usage` alongside deduplicated `tenant_storage_objects`
+  (`UNIQUE(tenant_id, bucket_name, storage_key)`).
+- **Reconciliation:** `reconcileTenantStorageLedger` (callable manually from
+  `/platform/tenants/[id]` and `/platform/subscriptions`, and periodically via
+  `runBackgroundStorageReconciliation` in `src/lib/startup.ts`) verifies MinIO
+  objects, skips temporary `pending` support attachments, preserves/verifies
+  backups in `md-backups`, and catalogs pre-existing files on manual bucket assignment.
 
 ## Validations
 
@@ -128,7 +145,12 @@
   MinIO AIStor reachability, bucket/ownership tag, and tenant IAM isolation, showing
   `Healthy` / `Unhealthy` + latency), and `AssignStorageBucket` dialog when
   `storage === null`; status history renders `tenant.bucket_created` and
-  `tenant.bucket_assigned`.
+  `tenant.bucket_assigned`. A dedicated `Storage Usage & Analytics` card displays
+  unified overview metrics (Total Allocated, Total Used, Available, Usage %,
+  Uploaded Files Count, Database Backup Files Count), visual unified progress &
+  uploaded-vs-backup allocation bars, category-wise breakdown (`Videos`, `Audio`,
+  `Images`, `Documents`, `Other Files`, `Database Backup Files`), clickable
+  `CountDetails` popups (`listTenantStorageObjectsAction`), and manual `Reconcile storage`.
 - The AIStor Console (built into the server) remains published on
   `127.0.0.1:${AISTOR_CONSOLE_PORT:-9001}`.
 
@@ -260,10 +282,17 @@
 
 ## Pending Improvements
 
-- Migrating local `STORAGE_ROOT` profile images to AIStor; automated DB backups
-  to AIStor; off-host backup copy; quota/metrics alerting.
+- Automated DB backups to AIStor (using `reserveDatabaseBackupStorage`,
+  `commitDatabaseBackupStorage`, `releaseDatabaseBackupStorage`); off-host backup
+  copy; quota/metrics alerting.
 
 ## Change History
+
+- 2026-12-03: Phase 3 Tenant Storage Usage & Analytics (`tenant_storage_objects`,
+  `tenant_storage_category_usage`, `tenant_storage_reservations`, centralized
+  `src/lib/storage/tracking.ts`), MinIO AIStor profile image migration, submitted
+  support attachment accounting, background reconciliation, and Platform Owner
+  Tenant Detail Page Storage Usage & Analytics card.
 
 - 2026-11-28: Phase 2 tenant storage bucket management, manual selection UI,
   `md-provisioner` IAM isolation, and retroactive tenant bucket assignment.

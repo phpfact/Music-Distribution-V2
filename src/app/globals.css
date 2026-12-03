@@ -560,3 +560,37 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Native <progress> styling for Storage Usage & Analytics (theme-aware, separate vendor pseudo-elements). */
+.md-storage-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 9999px;
+  background: var(--progress-bar-track, var(--surface-2));
+}
+
+.md-storage-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.md-storage-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill, var(--primary));
+  border-radius: 9999px;
+  transition: inline-size 0.3s ease;
+}
+
+.md-storage-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill, var(--primary));
+  border-radius: 9999px;
+  transition: inline-size 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-storage-progress::-webkit-progress-value {
+    transition: none;
+  }
+  .md-storage-progress::-moz-progress-bar {
+    transition: none;
+  }
+}

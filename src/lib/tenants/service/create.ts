@@ -27,15 +27,23 @@ import {
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { createSecret } from "@/lib/secrets";
 import { createInitialSubscriptionInTx } from "@/lib/subscriptions/subscriptions";
+import { BYTES_PER_GB } from "@/lib/subscriptions/date-math";
 import { ensureSupportConfigSeeded } from "@/lib/support/config-service";
 import {
   prepareAutomaticBucket,
   prepareManualBucket,
 } from "@/lib/storage/buckets";
-import { deleteStoredFile } from "@/lib/storage/files";
 import { validateProfileImage } from "@/lib/storage/image";
-import { storeProfileImage } from "@/lib/storage/profile-images";
+import {
+  deleteProfileImageObject,
+  type PreparedProfileImage,
+  prepareNormalizedProfileImage,
+  type UploadedProfileImage,
+  uploadPreparedProfileImage,
+} from "@/lib/storage/profile-images";
 import { parseStorageMode, type StorageMode, validateBucketName } from "@/lib/storage/rules";
+import { getTenantStorageCredentials } from "@/lib/storage/s3-client";
+import { commitStoredFileInTx, reconcileTenantStorageLedger } from "@/lib/storage/tracking";
 import {
   generateDatabasePassword,
   generateMasterPassword,
@@ -584,34 +592,26 @@ export async function createTenant(
   // Generated here so the image key and bucket ownership tag can name the tenant before the row exists.
   const tenantId = randomUUID();
 
-  // 6. The profile image, before storage/DB work (files are not transactional).
-  let imageKey: string | null = null;
+  // 6. Validate and normalize the profile image in memory before touching MinIO or DB.
+  let preparedImage: PreparedProfileImage | null = null;
   if (input.profileImage) {
     try {
-      const stored = await storeProfileImage(tenantId, input.profileImage.bytes);
-      if (!stored.ok) {
-        return { ok: false, reason: "validation", fieldErrors: { profileImage: stored.error } };
+      const normalized = await prepareNormalizedProfileImage(tenantId, input.profileImage.bytes);
+      if (!normalized.ok) {
+        return { ok: false, reason: "validation", fieldErrors: { profileImage: normalized.error } };
       }
-      imageKey = stored.value;
+      preparedImage = normalized.value;
     } catch (error) {
-      console.error(`[tenants] could not store a profile image: ${describeError(error)}`);
+      console.error(`[tenants] could not prepare a profile image: ${describeError(error)}`);
       return { ok: false, reason: "unavailable", message: "The profile image could not be saved. Try again." };
     }
   }
-
-  const removeOrphanedImage = async () => {
-    if (!imageKey) return;
-    await deleteStoredFile(imageKey).catch((cleanupError: unknown) => {
-      console.error(`[tenants] could not remove an orphaned profile image: ${describeError(cleanupError)}`);
-    });
-  };
 
   // 7. Hash the master password before acquiring the storage claim lock / touching AIStor.
   let pendingAdminPasswordHash: string;
   try {
     pendingAdminPasswordHash = await hashPassword(tenant.masterPassword);
   } catch (error) {
-    await removeOrphanedImage();
     console.error(`[tenants] could not hash admin password: ${describeError(error)}`);
     return { ok: false, reason: "unavailable", message: UNAVAILABLE_MESSAGE };
   }
@@ -625,7 +625,6 @@ export async function createTenant(
       : await autoPreparer(tenantId);
 
   if (!prepResult.ok) {
-    await removeOrphanedImage();
     if (prepResult.reason === "validation") {
       return {
         ok: false,
@@ -637,6 +636,61 @@ export async function createTenant(
   }
 
   const { prepared } = prepResult;
+  const tenantStorageCreds = getTenantStorageCredentials(prepared.accessKey, prepared.secretKey);
+
+  // 8b. Check default plan storage limit and upload the profile image into the tenant's MinIO bucket.
+  let uploadedImage: UploadedProfileImage | null = null;
+  if (preparedImage) {
+    const defaultPlan = await getControlDb().plan.findFirst({
+      where: { isDefault: true, status: "active" },
+      select: { storageLimitGb: true },
+    });
+    if (
+      defaultPlan &&
+      defaultPlan.storageLimitGb !== null &&
+      BigInt(preparedImage.bytes.byteLength) > BigInt(defaultPlan.storageLimitGb) * BigInt(BYTES_PER_GB)
+    ) {
+      await prepared.rollback();
+      await prepared.releaseLock();
+      return {
+        ok: false,
+        reason: "validation",
+        fieldErrors: {
+          profileImage: `Profile image exceeds the default plan storage limit (${defaultPlan.storageLimitGb} GB).`,
+        },
+      };
+    }
+    try {
+      const uploaded = await uploadPreparedProfileImage({
+        tenantId,
+        prepared: preparedImage,
+        target: { bucketName: prepared.bucketName, credentials: tenantStorageCreds },
+        reserveQuota: false,
+      });
+      if (!uploaded.ok) {
+        await prepared.rollback();
+        await prepared.releaseLock();
+        return { ok: false, reason: "validation", fieldErrors: { profileImage: uploaded.error } };
+      }
+      uploadedImage = uploaded.value;
+    } catch (error) {
+      await prepared.rollback();
+      await prepared.releaseLock();
+      console.error(`[tenants] could not store a profile image: ${describeError(error)}`);
+      return { ok: false, reason: "unavailable", message: "The profile image could not be saved. Try again." };
+    }
+  }
+
+  const removeOrphanedImage = async () => {
+    if (!uploadedImage) return;
+    await deleteProfileImageObject(tenantId, uploadedImage.key, {
+      bucketNameHint: prepared.bucketName,
+      credentialsHint: tenantStorageCreds,
+      removeFromLedger: false,
+    }).catch((cleanupError: unknown) => {
+      console.error(`[tenants] could not remove an orphaned profile image: ${describeError(cleanupError)}`);
+    });
+  };
 
   // 9. One DB transaction. On any failure, roll back the external storage changes cleanly.
   let stage: InsertStage = "other";
@@ -674,7 +728,7 @@ export async function createTenant(
           contactEmail: tenant.email,
           adminUsername: tenant.username,
           phone: tenant.phone,
-          profileImageKey: imageKey,
+          profileImageKey: uploadedImage?.key ?? null,
           planId: plan.id,
           databaseMode: tenant.databaseMode,
           databaseName: tenant.databaseName,
@@ -721,6 +775,21 @@ export async function createTenant(
         },
       });
 
+      if (uploadedImage) {
+        await commitStoredFileInTx(tx, {
+          tenantId,
+          bucketName: uploadedImage.bucketName,
+          storageKey: uploadedImage.key,
+          sizeBytes: uploadedImage.sizeBytes,
+          source: "profile_image",
+          category: "images",
+          mimeType: uploadedImage.contentType,
+          originalFilename: uploadedImage.key.split("/").pop() ?? null,
+          etag: uploadedImage.etag,
+          enforceQuota: true,
+        });
+      }
+
       stage = "other";
       await recordAudit(tx, {
         ...ownerAudit(actor),
@@ -766,6 +835,16 @@ export async function createTenant(
     return { ok: false, reason: "unavailable", message: UNAVAILABLE_MESSAGE };
   } finally {
     await prepared.releaseLock();
+  }
+
+  // 9b. When claiming an existing non-empty manual bucket, catalog its existing objects for analytics.
+  if (prepared.assignmentMode === "manual") {
+    await reconcileTenantStorageLedger(
+      { actorType: "super_admin", actorId: actor.ownerId },
+      tenantId,
+    ).catch((err) => {
+      console.error(`[tenants] initial manual-bucket reconciliation failed for ${tenantId}: ${describeError(err)}`);
+    });
   }
 
   // 10. A generated master password (login section on Auto) goes back once

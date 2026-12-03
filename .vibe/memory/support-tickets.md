@@ -45,7 +45,7 @@
 3. Uniqueness of category names, field keys, and option values is enforced case-insensitively per `(scope, tenant_id)` / `field_id`.
 4. Only `Settled` tickets can receive a creator "Request Reopen" and be reopened by an authorized handler with a recorded reason; `Rejected` tickets remain permanently locked.
 5. Chat messages are strictly immutable (no user or admin deletion) to preserve audit integrity.
-6. Support attachment uploads never block on expired tenant storage quotas and fall back to `md-platform` bucket when a tenant bucket is unavailable.
+6. Support attachment uploads check the tenant's unified storage quota (allowing expired-subscription tenants to upload if their byte allocation has capacity), fall back to `md-platform` when a tenant bucket is unavailable/suspended, and count toward `tenants.storage_used_bytes` and Storage Analytics once committed/attached (`status = "attached"`). Temporary `pending` attachments are never counted in storage analytics.
 7. Reassigning a ticket immediately revokes previous assignee's WebSocket subscription and ticket access unless they hold `platform.support.view_all`.
 
 ## Validations
