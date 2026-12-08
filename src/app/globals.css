@@ -611,12 +611,8 @@
   }
 }
 
-/* Container-aware responsive table stacking on narrow mobile widgets (Modern Web Guidance). */
-.md-responsive-table-wrap {
-  container-type: inline-size;
-}
-
-@container (width < 520px) {
+/* Responsive table stacking below 640px without container-type sizing quirks. */
+@media (max-width: 639px) {
   .md-responsive-table,
   .md-responsive-table thead,
   .md-responsive-table tbody,

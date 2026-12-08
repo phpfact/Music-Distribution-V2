@@ -63,7 +63,7 @@ export type QuickActionPermissions = {
  * Description: Render a 2x2 Quick Actions Bento card with direct workspace shortcuts.
  * Input: Privilege booleans for gating protected modules cleanly.
  * Output: Clean Bento card with 4 balanced interactive navigation tiles.
- * Use case: Top-left Bento cell on `/tenant/dashboard`.
+ * Use case: Featured Bento tier on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -89,22 +89,22 @@ export function QuickActionsBentoCard({ perms }: { perms: QuickActionPermissions
   const actions = candidates.slice(0, 4);
 
   return (
-    <Card className="@container/quick flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-semibold tracking-tight">Quick actions</CardTitle>
+        <CardTitle className="text-base font-semibold tracking-tight">Quick actions</CardTitle>
         <CardDescription className="text-xs">Jump straight to core workspace tools.</CardDescription>
       </CardHeader>
-      <CardContent className="grid grid-cols-1 gap-2.5 @[280px]/quick:grid-cols-2">
+      <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {actions.map((action) => {
           const ActionIcon = action.icon;
           return (
             <Link
               key={action.href}
               href={action.href}
-              className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-border/75 bg-muted/25 px-3 py-2.5 text-xs font-medium text-foreground transition-colors hover:border-border hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-border/75 bg-muted/25 px-3 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-border hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${action.accent}`}>
-                <ActionIcon className="size-3.5" aria-hidden="true" />
+                <ActionIcon className="size-4" aria-hidden="true" />
               </span>
               <span className="truncate">{action.label}</span>
             </Link>
@@ -118,8 +118,8 @@ export function QuickActionsBentoCard({ perms }: { perms: QuickActionPermissions
 /**
  * Description: Render the Users KPI Bento card with total users, active users, growth delta, and arc gauge.
  * Input: None (uses SAMPLE_USER_ANALYTICS).
- * Output: Compact Bento KPI card matching the screenshot's arc-gauge visual proportion.
- * Use case: Top Bento KPI row on `/tenant/dashboard`.
+ * Output: Compact Bento KPI card with unified typography scale.
+ * Use case: Upper-front Bento KPI cluster on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -127,17 +127,16 @@ export function QuickActionsBentoCard({ perms }: { perms: QuickActionPermissions
 export function UsersKpiBentoCard() {
   const { totalUsers, activeUsers, activePercent, growthPercent } = SAMPLE_USER_ANALYTICS;
 
-  // Semi-circular arc gauge math (180 deg sweep).
-  const r     = 34;
-  const arc   = Math.PI * r;
-  const fill  = arc * (activePercent / 100);
+  const r    = 34;
+  const arc  = Math.PI * r;
+  const fill = arc * (activePercent / 100);
 
   return (
     <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-2">
-        <div className="flex items-center justify-between gap-2">
-          <CardDescription className="text-xs font-medium text-muted-foreground">Total Users</CardDescription>
-          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-base font-semibold tracking-tight">Total Users</CardTitle>
+          <Badge variant="secondary" className="shrink-0 text-xs font-normal">
             Sample
           </Badge>
         </div>
@@ -174,7 +173,7 @@ export function UsersKpiBentoCard() {
               strokeDasharray={`${fill.toFixed(1)} ${arc.toFixed(1)}`}
             />
           </svg>
-          <span className="-mt-4 text-[11px] font-semibold text-muted-foreground tabular-nums">
+          <span className="-mt-4 text-xs font-semibold text-muted-foreground tabular-nums">
             {activePercent}%
           </span>
         </div>
@@ -186,8 +185,8 @@ export function UsersKpiBentoCard() {
 /**
  * Description: Render the Domains & Notifications KPI Bento card with active domains and delivery metrics.
  * Input: None (uses SAMPLE_DOMAIN_NOTIFICATION_SUMMARY).
- * Output: Compact Bento KPI card with micro bar indicator.
- * Use case: Top Bento KPI row on `/tenant/dashboard`.
+ * Output: Compact Bento KPI card with micro bar indicator and unified typography.
+ * Use case: Upper-front Bento KPI cluster on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -206,16 +205,16 @@ export function DomainsNotificationsKpiBentoCard() {
   return (
     <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-2">
-        <div className="flex items-center justify-between gap-2">
-          <CardDescription className="text-xs font-medium text-muted-foreground">Domains &amp; Alerts</CardDescription>
-          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-base font-semibold tracking-tight">Domains &amp; Alerts</CardTitle>
+          <Badge variant="secondary" className="shrink-0 text-xs font-normal">
             Sample
           </Badge>
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-baseline gap-1.5">
               <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
                 {activeDomains}/{totalDomains}
@@ -227,7 +226,7 @@ export function DomainsNotificationsKpiBentoCard() {
             <p className="text-xs text-muted-foreground">Active domains</p>
           </div>
 
-          <div className="flex h-9 items-end gap-1" aria-hidden="true">
+          <div className="flex h-9 shrink-0 items-end gap-1" aria-hidden="true">
             {miniBars.map((val, idx) => (
               <span
                 key={idx}
@@ -240,9 +239,9 @@ export function DomainsNotificationsKpiBentoCard() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-border/60 pt-2.5 text-xs tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-border/60 pt-2.5 text-xs tabular-nums">
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <Bell className="size-3.5" aria-hidden="true" />
+            <Bell className="size-3.5 shrink-0" aria-hidden="true" />
             Notifications
           </span>
           <span className="font-semibold text-foreground">
@@ -256,11 +255,10 @@ export function DomainsNotificationsKpiBentoCard() {
 }
 
 /**
- * Description: Render the Storage Snapshot KPI Bento card showing Total Storage Used,
- *   Available Storage, and Total Files (live MinIO data when permitted, or consistent sample data).
+ * Description: Render a compact Storage Snapshot Bento card (used when live Storage Widget is hidden).
  * Input: Optional live TenantStorageAnalyticsSnapshot.
- * Output: Compact Bento KPI card with utilization bar and file count.
- * Use case: Top Bento KPI row on `/tenant/dashboard`.
+ * Output: Compact Bento KPI card with utilization bar, available space, and file count.
+ * Use case: Upper-front storage summary on `/tenant/dashboard` when `tenant.subscription.view` is absent.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -296,23 +294,26 @@ export function StorageSummaryKpiBentoCard({
   return (
     <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-2">
-        <div className="flex items-center justify-between gap-2">
-          <CardDescription className="text-xs font-medium text-muted-foreground">Storage Snapshot</CardDescription>
-          <Badge variant={isLive ? "outline" : "secondary"} className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-base font-semibold tracking-tight">Storage Snapshot</CardTitle>
+          <Badge variant={isLive ? "outline" : "secondary"} className="shrink-0 text-xs font-normal">
             {isLive ? "Live Bucket" : "Sample"}
           </Badge>
         </div>
+        <CardDescription className="text-xs">
+          Isolated workspace storage utilization and file count.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="min-w-0">
             <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">{usedLabel}</p>
             <p className="text-xs text-muted-foreground tabular-nums">
               {availableLabel} left · {totalFiles.toLocaleString()} files
             </p>
           </div>
-          <span className="text-xs font-semibold text-foreground tabular-nums">
-            {isLive && analytics.isUnlimited ? "∞" : `${pct.toFixed(0)}%`}
+          <span className="text-sm font-semibold text-foreground tabular-nums">
+            {isLive && analytics.isUnlimited ? "Unlimited" : `${pct.toFixed(0)}%`}
           </span>
         </div>
 
@@ -332,14 +333,14 @@ export function StorageSummaryKpiBentoCard({
  * Description: Render the User Analytics Bento card featuring the User Status Donut Chart.
  * Input: None (uses SAMPLE_USER_ANALYTICS).
  * Output: Medium Bento card with header, growth badge, and UserDistributionDonutChart.
- * Use case: Middle Bento tier on `/tenant/dashboard`.
+ * Use case: Analytics Bento tier on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
  */
 export function UserAnalyticsCard() {
   return (
-    <Card className="@container/users flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -353,7 +354,7 @@ export function UserAnalyticsCard() {
               <ArrowUpRight className="size-3" aria-hidden="true" />
               +{SAMPLE_USER_ANALYTICS.growthPercent}%
             </Badge>
-            <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+            <Badge variant="secondary" className="text-xs font-normal">
               Sample
             </Badge>
           </div>
@@ -370,7 +371,7 @@ export function UserAnalyticsCard() {
  * Description: Render the Platform Activity Trend Bento card featuring the 7-day Line Chart.
  * Input: headingId for section landmark association.
  * Output: Wide Bento card housing ActivityTrendLineChart.
- * Use case: Middle Bento tier centerpiece on `/tenant/dashboard`.
+ * Use case: Analytics Bento tier centerpiece on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -394,7 +395,7 @@ export function PlatformActivityCard({ headingId }: { headingId: string }) {
             <Badge variant="outline" className="text-xs font-medium">
               Last 7 days
             </Badge>
-            <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+            <Badge variant="secondary" className="text-xs font-normal">
               Sample
             </Badge>
           </div>
@@ -411,7 +412,7 @@ export function PlatformActivityCard({ headingId }: { headingId: string }) {
  * Description: Render the Storage Usage Trend Bento card featuring the 7-month Area Chart.
  * Input: None (uses SAMPLE_STORAGE_OVERVIEW and SAMPLE_STORAGE_TREND).
  * Output: Medium Bento card with area chart and isolated bucket trend summary.
- * Use case: Storage analytics Bento tier on `/tenant/dashboard`.
+ * Use case: Upper-front storage Bento tier on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -427,7 +428,7 @@ export function StorageTrendCard() {
               Isolated workspace capacity trajectory ({SAMPLE_STORAGE_OVERVIEW.usedGb} / {SAMPLE_STORAGE_OVERVIEW.capacityGb} GB).
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 text-xs font-normal">
             Sample
           </Badge>
         </div>
@@ -443,7 +444,7 @@ export function StorageTrendCard() {
  * Description: Render the Monthly Platform Activity Bento card featuring the 6-month Bar Chart.
  * Input: None (uses SAMPLE_MONTHLY_ACTIVITY).
  * Output: Medium Bento card with monthly stacked bar chart.
- * Use case: Analytics Bento tier on `/tenant/dashboard`.
+ * Use case: Operations & analytics Bento tier on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -459,7 +460,7 @@ export function MonthlyActivityCard() {
               Event volume across authentication, storage, and workspace settings.
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 text-xs font-normal">
             Sample
           </Badge>
         </div>
@@ -476,7 +477,7 @@ export function MonthlyActivityCard() {
  *   score widget (active domains ratio, bucket health meter, and semantic status indicators).
  * Input: None (uses SAMPLE_STORAGE_OVERVIEW, SAMPLE_DOMAIN_NOTIFICATION_SUMMARY, SAMPLE_DOMAIN_STORAGE_INDICATORS).
  * Output: Compact Bento score & health card.
- * Use case: Bottom/side Bento tier on `/tenant/dashboard`.
+ * Use case: Operations Bento tier on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -492,13 +493,13 @@ export function DomainStorageHealthCard() {
               Routing, SSL verification, and isolated bucket integrity.
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 text-xs font-normal">
             Sample
           </Badge>
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3.5">
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
             <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
               {SAMPLE_STORAGE_OVERVIEW.healthScore}%
@@ -506,7 +507,7 @@ export function DomainStorageHealthCard() {
             <p className="text-xs text-muted-foreground">Storage &amp; domain uptime</p>
           </div>
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground tabular-nums">
-            <Globe className="size-3.5" aria-hidden="true" />
+            <Globe className="size-3.5 shrink-0" aria-hidden="true" />
             {SAMPLE_DOMAIN_NOTIFICATION_SUMMARY.activeDomains}/{SAMPLE_DOMAIN_NOTIFICATION_SUMMARY.totalDomains} domains live
           </span>
         </div>
@@ -521,11 +522,11 @@ export function DomainStorageHealthCard() {
 
         <div className="space-y-2 border-t border-border/60 pt-2.5">
           {SAMPLE_DOMAIN_STORAGE_INDICATORS.map((item) => (
-            <div key={item.id} className="flex items-center justify-between text-xs">
+            <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">{item.label}</span>
               <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                 <span
-                  className="size-2 rounded-full"
+                  className="size-2 shrink-0 rounded-full"
                   style={{ backgroundColor: item.dotColorVar }}
                   aria-hidden="true"
                 />
@@ -572,10 +573,10 @@ function ActivityStatusPill({
 
 /**
  * Description: Render the responsive Recent Activity Table Bento card (Activity, Performed By,
- *   Date & Time, Status) using Modern Web Guidance's container-aware stacked table pattern.
+ *   Date & Time, Status) using a single semantic table that stacks below 640px.
  * Input: headingId for section landmark association.
  * Output: Bento table card readable on desktop, tablet, and narrow mobile screens with zero horizontal page scroll.
- * Use case: Bottom Bento tier on `/tenant/dashboard`.
+ * Use case: Operations Bento tier on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -597,7 +598,7 @@ export function RecentActivityTableCard({ headingId }: { headingId: string }) {
               Latest authentication, storage, domain, and configuration events.
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 text-xs font-normal">
             Sample
           </Badge>
         </div>
@@ -607,7 +608,7 @@ export function RecentActivityTableCard({ headingId }: { headingId: string }) {
           tabIndex={0}
           role="region"
           aria-labelledby={captionId}
-          className="md-responsive-table-wrap w-full min-w-0 overflow-x-auto border-t border-border/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="w-full min-w-0 overflow-x-auto border-t border-border/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <table className="md-responsive-table w-full border-collapse text-sm">
             <caption id={captionId} className="sr-only">
@@ -624,7 +625,7 @@ export function RecentActivityTableCard({ headingId }: { headingId: string }) {
             <tbody className="divide-y divide-border/60">
               {SAMPLE_RECENT_ACTIVITIES.map((row) => (
                 <tr key={row.id} className="transition-colors hover:bg-muted/25">
-                  <td data-label="Activity" className="px-5 py-3 font-medium text-foreground">
+                  <td data-label="Activity" className="px-5 py-3 text-sm font-medium text-foreground">
                     <div className="flex items-center gap-2">
                       <Activity className="hidden size-3.5 shrink-0 text-muted-foreground sm:inline-block" aria-hidden="true" />
                       <span>{row.activity}</span>
@@ -652,8 +653,8 @@ export function RecentActivityTableCard({ headingId }: { headingId: string }) {
 /**
  * Description: Render the Recent Notifications Bento card with clean feed rows and inbox link.
  * Input: None (uses SAMPLE_RECENT_NOTIFICATIONS).
- * Output: Bento card showing latest workspace notifications.
- * Use case: Bottom Bento tier on `/tenant/dashboard`.
+ * Output: Bento card showing latest workspace notifications with unified typography.
+ * Use case: Notifications Bento tier on `/tenant/dashboard`.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -667,7 +668,7 @@ export function RecentNotificationsCard() {
           <CardDescription className="text-xs">System alerts and workspace updates.</CardDescription>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="text-xs font-normal">
             Sample
           </Badge>
           <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
@@ -694,12 +695,12 @@ export function RecentNotificationsCard() {
               <span className={`mt-1.5 size-2 shrink-0 rounded-full ${dotColor}`} aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-xs font-medium text-foreground">{item.title}</p>
-                  <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                  <p className="truncate text-sm font-medium text-foreground">{item.title}</p>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     {item.timeAgo}
                   </span>
                 </div>
-                <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{item.detail}</p>
+                <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{item.detail}</p>
               </div>
             </div>
           );
@@ -721,7 +722,7 @@ export function RecentNotificationsCard() {
 export function IsolatedBucketBadge({ hasReadyBucket }: { hasReadyBucket: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground">
-      <HardDrive className="size-3 text-muted-foreground" aria-hidden="true" />
+      <HardDrive className="size-3.5 text-muted-foreground" aria-hidden="true" />
       {hasReadyBucket ? "Isolated MinIO Bucket" : "Bucket Pending"}
     </span>
   );

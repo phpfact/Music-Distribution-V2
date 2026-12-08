@@ -390,7 +390,7 @@ export function TenantStorageWidget({
         ) : null}
 
         {/* Hero bento panel: Total Used, segmented progress bar, Remaining space, and illustration */}
-        <div className="grid gap-4 rounded-xl border border-border/80 bg-muted/35 p-4 sm:p-5 @[520px]/storage:grid-cols-[minmax(0,1fr)_auto] @[520px]/storage:items-center">
+        <div className="grid gap-4 rounded-xl border border-border/80 bg-muted/35 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5">
           <div className="flex min-w-0 flex-col gap-2.5">
             <span className="text-xs font-medium text-muted-foreground">Total storage used</span>
 
@@ -419,7 +419,7 @@ export function TenantStorageWidget({
                     emptyDescription="Images, videos, audio tracks, documents, and other files stored in your workspace bucket will appear here."
                   />
                 }
-                className="text-3xl font-bold tracking-tight text-foreground tabular-nums sm:text-4xl"
+                className="text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl"
               >
                 {formatReadableBytes(analytics.totalUsedBytes)}
               </CountDetails>
@@ -493,7 +493,7 @@ export function TenantStorageWidget({
             </div>
           </div>
 
-          <div className="hidden justify-center @[520px]/storage:flex">
+          <div className="hidden justify-center sm:flex">
             <IsolatedVaultIllustration />
           </div>
         </div>
@@ -505,7 +505,7 @@ export function TenantStorageWidget({
             return (
               <div
                 key={row.key}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 @[460px]/storage:grid-cols-[minmax(0,1.35fr)_minmax(7rem,1fr)_auto]"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1.35fr)_minmax(7rem,1fr)_auto]"
               >
                 <div className="flex min-w-0 items-start gap-2.5">
                   <span
@@ -519,7 +519,7 @@ export function TenantStorageWidget({
                   </div>
                 </div>
 
-                <div className="col-span-2 flex items-center gap-3 @[460px]/storage:col-span-1">
+                <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
                   <progress
                     aria-label={`${row.label} share of used storage`}
                     max={100}
@@ -532,7 +532,7 @@ export function TenantStorageWidget({
                   </span>
                 </div>
 
-                <div className="col-start-2 row-start-1 text-right @[460px]/storage:col-start-auto @[460px]/storage:row-start-auto">
+                <div className="col-start-2 row-start-1 text-right sm:col-start-auto sm:row-start-auto">
                   <CountDetails
                     label={`${row.label}: ${formatReadableBytes(row.usedBytes)} across ${row.fileCount} files. Inspect records.`}
                     title={`${row.label} Storage`}
