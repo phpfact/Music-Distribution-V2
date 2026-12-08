@@ -24,10 +24,10 @@ export function ActivityTrendLineChart() {
   const [activeIndex, setActiveIndex] = useState<number>(SAMPLE_PLATFORM_ACTIVITY_TREND.length - 1);
 
   const width   = 640;
-  const height  = 230;
-  const padL    = 40;
-  const padR    = 18;
-  const padT    = 20;
+  const height  = 244;
+  const padL    = 42;
+  const padR    = 26;
+  const padT    = 36;
   const padB    = 30;
   const plotW   = width - padL - padR;
   const plotH   = height - padT - padB;
@@ -56,13 +56,13 @@ export function ActivityTrendLineChart() {
   const filesAreaPath = `${filesPath} L${lastX.toFixed(1)},${baseY} L${firstX.toFixed(1)},${baseY} Z`;
 
   const selected = points[activeIndex] ?? points[points.length - 1]!;
-  // Keep callout pill safely inside horizontal plot bounds.
-  const tooltipLeftPct = Math.min(82, Math.max(18, (selected.x / width) * 100));
+  // Keep callout pill safely inside horizontal plot bounds even on narrow viewports.
+  const tooltipLeftPct = Math.min(72, Math.max(28, (selected.x / width) * 100));
 
   return (
-    <figure className="flex flex-col gap-3">
+    <figure className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-4 text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-[var(--storage-images)]" aria-hidden="true" />
             File Ops ({selected.fileOps})
@@ -81,10 +81,10 @@ export function ActivityTrendLineChart() {
         </span>
       </div>
 
-      <div className="relative w-full">
+      <div className="relative w-full min-w-0 overflow-hidden">
         {/* Floating metric pill synced to active day */}
         <div
-          className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-lg border border-border bg-foreground px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-background shadow-sm transition-[left] duration-150"
+          className="pointer-events-none absolute top-0.5 z-10 max-w-[calc(100%-1rem)] -translate-x-1/2 truncate rounded-lg border border-border bg-foreground px-2.5 py-1 text-[11px] font-medium text-background shadow-sm transition-[left] duration-150"
           style={{ left: `${tooltipLeftPct}%` }}
         >
           {selected.dateLabel}: {selected.fileOps} file ops · {selected.logins} logins
@@ -94,7 +94,7 @@ export function ActivityTrendLineChart() {
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           aria-label="7-day tenant platform activity line chart comparing file operations, logins, and configuration updates"
-          className="block h-auto w-full overflow-visible"
+          className="block h-auto w-full"
         >
           <defs>
             <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -248,8 +248,8 @@ export function StorageTrendAreaChart() {
 
   const width  = 420;
   const height = 165;
-  const padL   = 36;
-  const padR   = 12;
+  const padL   = 40;
+  const padR   = 18;
   const padT   = 16;
   const padB   = 26;
   const plotW  = width - padL - padR;
@@ -391,7 +391,7 @@ export function UserDistributionDonutChart() {
     hovered === "active" ? "Active" : hovered === "inactive" ? "Inactive" : "Total Users";
 
   return (
-    <figure className="flex flex-col items-center gap-4 @[360px]/users:flex-row @[360px]/users:items-center @[360px]/users:justify-between">
+    <figure className="flex min-w-0 flex-col items-center gap-4 @[340px]/users:flex-row @[340px]/users:items-center @[340px]/users:justify-between">
       <div className="relative flex shrink-0 items-center justify-center">
         <svg
           width={size}
@@ -521,7 +521,7 @@ export function MonthlyActivityBarChart() {
       </div>
 
       <div
-        className="grid h-36 grid-cols-6 items-end gap-2.5 rounded-xl border border-border/70 bg-muted/25 px-3 pt-4 pb-2.5"
+        className="grid h-36 min-w-0 grid-cols-6 items-end gap-1.5 rounded-xl border border-border/70 bg-muted/25 px-2 pt-4 pb-2.5 sm:gap-2.5 sm:px-3"
         role="group"
         aria-label="Monthly platform activity bar chart"
       >

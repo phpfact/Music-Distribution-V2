@@ -59,10 +59,10 @@ export function DashboardShell({
       <SidebarInset className="overflow-hidden">
         {topBanner}
         <SiteHeader config={config} actions={headerActions} />
-        <div className="flex flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col">
           <div
             id="main-content"
-            className="@container/main mx-auto flex w-full flex-1 flex-col gap-2"
+            className="@container/main mx-auto flex w-full min-w-0 flex-1 flex-col gap-2"
             style={{ maxWidth: "var(--workspace-content-max-width, 96rem)" }}
           >
             <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">{children}</div>
