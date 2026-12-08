@@ -78,6 +78,13 @@ vi.mock("@/lib/workspace/context", async (importOriginal) => ({
 
 import { loadTenantStorageObjectsAction } from "@/app/(workspace)/tenant/actions";
 import TenantDashboardPage from "@/app/(workspace)/tenant/dashboard/page";
+import {
+  SAMPLE_DOMAIN_NOTIFICATION_SUMMARY,
+  SAMPLE_MONTHLY_ACTIVITY,
+  SAMPLE_STORAGE_OVERVIEW,
+  SAMPLE_STORAGE_TREND,
+  SAMPLE_USER_ANALYTICS,
+} from "@/app/(workspace)/tenant/dashboard/_data/sample-dashboard-data";
 import { TenantStorageWidget } from "@/app/(workspace)/tenant/dashboard/_components/tenant-storage-widget";
 
 let db: Client;
@@ -371,14 +378,47 @@ describe("Tenant Dashboard Storage Analytics integration & isolation", () => {
     expect(allowedHtml).toContain("Documents");
     expect(allowedHtml).toContain("Other");
 
-    // 2. Sub-Tenant WITHOUT `tenant.subscription.view` -> widget hidden, Bento Dashboard still works.
+    // 2. Sub-Tenant WITHOUT `tenant.subscription.view` -> live storage widget hidden, Bento SaaS widgets + Active customers render cleanly.
     mocks.cookies.clear();
     const deniedToken = await createTestUserSession(tenantA.ws.db, tenantA.tenant.id, subNoStorageUserId, "tenant");
     mocks.cookies.set(WORKSPACE_COOKIES.tenant.name, deniedToken);
 
     const deniedHtml = renderToStaticMarkup(await TenantDashboardPage());
     expect(deniedHtml).not.toContain("Tenant storage allocation");
+    expect(deniedHtml).not.toContain("Distribution activity");
+    expect(deniedHtml).not.toContain("Royalties");
     expect(deniedHtml).toContain("Active customers");
-    expect(deniedHtml).toContain("Distribution activity");
+    expect(deniedHtml).toContain("Quick actions");
+    expect(deniedHtml).toContain("Platform activity trend");
+    expect(deniedHtml).toContain("User analytics");
+    expect(deniedHtml).toContain("Storage usage trend");
+    expect(deniedHtml).toContain("Monthly activity");
+    expect(deniedHtml).toContain("Recent activity");
+    expect(deniedHtml).toContain("Domain &amp; storage health");
+    expect(deniedHtml).toContain("Recent notifications");
+  });
+
+  it("keeps Bento sample dashboard metrics internally consistent", () => {
+    expect(SAMPLE_USER_ANALYTICS.activeUsers + SAMPLE_USER_ANALYTICS.inactiveUsers).toBe(
+      SAMPLE_USER_ANALYTICS.totalUsers,
+    );
+    expect(SAMPLE_STORAGE_OVERVIEW.usedGb + SAMPLE_STORAGE_OVERVIEW.remainingGb).toBe(
+      SAMPLE_STORAGE_OVERVIEW.capacityGb,
+    );
+    expect(
+      Math.round((SAMPLE_STORAGE_OVERVIEW.usedGb / SAMPLE_STORAGE_OVERVIEW.capacityGb) * 100),
+    ).toBe(SAMPLE_STORAGE_OVERVIEW.utilizationPercent);
+
+    const latestTrend = SAMPLE_STORAGE_TREND[SAMPLE_STORAGE_TREND.length - 1];
+    expect(latestTrend?.usedGb).toBe(SAMPLE_STORAGE_OVERVIEW.usedGb);
+    expect(latestTrend?.filesCount).toBe(SAMPLE_STORAGE_OVERVIEW.totalFiles);
+
+    expect(
+      SAMPLE_DOMAIN_NOTIFICATION_SUMMARY.activeDomains + SAMPLE_DOMAIN_NOTIFICATION_SUMMARY.pendingDomains,
+    ).toBe(SAMPLE_DOMAIN_NOTIFICATION_SUMMARY.totalDomains);
+
+    for (const month of SAMPLE_MONTHLY_ACTIVITY) {
+      expect(month.logins + month.fileOperations + month.workspaceChanges).toBe(month.totalEvents);
+    }
   });
 });

@@ -134,3 +134,39 @@
     `auth.area.tenant.id` records without exposing internal system bucket names).
 - Change history: 2026-12-08 — Added Bento Grid layout and Tenant Storage
   Allocation widget gated by `tenant.subscription.view`.
+
+## Premium SaaS Bento Grid Redesign (2026-12-08)
+
+- **Scope:** Strictly `/tenant/dashboard` visual redesign using a genuine
+  variable-proportion Bento Grid layout (`@5xl/main:grid-cols-12`, tablet
+  `@xl/main:grid-cols-6`, single-column mobile) with clean light-first theme
+  surfaces (`bg-card`, subtle `border-border/80`, refined shadows) and full
+  dark/custom theme compatibility via semantic CSS variables.
+- **Removed static music-distribution placeholders:** Replaced `Releases`,
+  `Royalties`, and `Distribution activity` placeholder cards with reusable
+  generic multi-tenant SaaS core Bento widgets powered by deterministic,
+  internally consistent sample demonstration data (`_data/sample-dashboard-data.ts`).
+- **Preserved live working widgets (permission-gated):**
+  - `TenantStorageWidget` (`tenant.subscription.view`) — real isolated MinIO
+    bucket allocation, used/available metrics, 5-category breakdown, and
+    `CountDetails` popups.
+  - `Pending approvals` & `Recent registrations` (`tenant.registrations.view`)
+    and `Active customers` (`tenant.customers.view`) with `CountDetails` popups.
+- **New SaaS Core Bento Widgets & Interactive SVG Charts (`_components/`):**
+  - **Top Bento Tier (`Overview`):** `Quick actions` (links to real workspace
+    routes), `Total Users` (arc gauge + active/growth), `Domains & Notifications`
+    (total/active domains, notifications delivered + mini bars), and `Storage
+    Snapshot` (live storage metrics when `tenant.subscription.view` is held, or
+    consistent demonstration metrics otherwise).
+  - **Analytics Tier:** `User Analytics` (Total, Active, Inactive, New, growth %,
+    interactive SVG Donut chart) + `Platform Activity Trend` (interactive 7-day
+    multi-series SVG Line chart for logins, uploads, downloads, domain/config
+    updates) + `Storage Usage Trend` (SVG Area chart + isolated bucket trend) +
+    `Monthly Platform Activity` (interactive 6-month SVG Bar chart).
+  - **Operations Tier:** `Recent Activity` responsive table (desktop semantic
+    table + `@container` mobile stacked card layout with `Activity`, `Performed By`,
+    `Date & Time`, `Status`), `Domain & Storage Health` score card, and `Recent
+    Notifications` feed.
+- Change history: 2026-12-08 — Redesigned `/tenant/dashboard` into a full
+  variable-span SaaS Bento Grid with custom accessible SVG Line, Area, Donut,
+  and Bar charts, responsive activity table, and preserved live storage & RBAC widgets.
