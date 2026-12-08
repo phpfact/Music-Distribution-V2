@@ -175,3 +175,10 @@
   expanded sidebar and focused width), added `min-w-0` across all grid/flex
   wrappers and `DashboardShell`, removed `overflow-visible` SVG clipping, and
   improved mobile/tablet adaptive card and table layouts.
+- Change history: 2026-12-08 (Upper-Front Storage, Unified Typography & Viewport
+  Bento Grid) — Moved live `TenantStorageWidget` + `StorageTrendCard` to Tier 1
+  (upper-front above the fold), switched outer Bento grids to standard viewport
+  breakpoints (`sm:`, `md:`, `lg:`, `xl:`) for instant Safari/desktop/mobile
+  consistency, standardized all card titles (`text-base`), KPIs (`text-2xl`/`text-3xl`),
+  and body/labels (`text-sm`/`text-xs`), and rebuilt charts with crisp `12px`
+  HTML axis labels so text never shrinks on narrow screens.

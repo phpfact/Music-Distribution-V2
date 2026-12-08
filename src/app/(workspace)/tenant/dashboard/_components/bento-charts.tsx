@@ -9,8 +9,9 @@ import {
 } from "../_data/sample-dashboard-data";
 
 /**
- * Description: Render an interactive 7-day multi-series SVG Line Chart for core tenant platform
- *   activity (Logins, File Operations, Config & Domain Updates).
+ * Description: Render an interactive 7-day multi-series Line Chart for core tenant platform
+ *   activity (Logins, File Operations, Config & Domain Updates) using a scalable SVG curve
+ *   layer paired with crisp 12px HTML axes/markers so text never shrinks on mobile.
  * Input: None (uses deterministic SAMPLE_PLATFORM_ACTIVITY_TREND data).
  * Output: Accessible figure with interactive day selection, crosshair, floating value pill,
  *   and screen-reader summary.
@@ -23,207 +24,196 @@ export function ActivityTrendLineChart() {
   const gradId = useId();
   const [activeIndex, setActiveIndex] = useState<number>(SAMPLE_PLATFORM_ACTIVITY_TREND.length - 1);
 
-  const width   = 640;
-  const height  = 244;
-  const padL    = 42;
-  const padR    = 26;
-  const padT    = 36;
-  const padB    = 30;
-  const plotW   = width - padL - padR;
-  const plotH   = height - padT - padB;
-  const maxVal  = 600;
-  const ticks   = [0, 150, 300, 450, 600];
+  const maxVal = 600;
+  const ticks  = [600, 400, 200, 0];
 
   const points = SAMPLE_PLATFORM_ACTIVITY_TREND.map((item, idx) => {
     const fileOps = item.fileUploads + item.fileDownloads;
-    const x = padL + (idx / (SAMPLE_PLATFORM_ACTIVITY_TREND.length - 1)) * plotW;
-    const yLogins = padT + plotH - (item.logins / maxVal) * plotH;
-    const yFiles  = padT + plotH - (fileOps / maxVal) * plotH;
-    const yConfig = padT + plotH - (item.configUpdates / maxVal) * plotH;
-    return { ...item, fileOps, x, yLogins, yFiles, yConfig };
+    const xPct    = (idx / (SAMPLE_PLATFORM_ACTIVITY_TREND.length - 1)) * 100;
+    const yFiles  = 100 - (fileOps / maxVal) * 100;
+    const yLogins = 100 - (item.logins / maxVal) * 100;
+    const yConfig = 100 - (item.configUpdates / maxVal) * 100;
+    return { ...item, fileOps, xPct, yFiles, yLogins, yConfig };
   });
 
   const buildPath = (coords: { x: number; y: number }[]) =>
-    coords.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(" ");
+    coords.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(2)},${pt.y.toFixed(2)}`).join(" ");
 
-  const filesPath  = buildPath(points.map((p) => ({ x: p.x, y: p.yFiles })));
-  const loginsPath = buildPath(points.map((p) => ({ x: p.x, y: p.yLogins })));
-  const configPath = buildPath(points.map((p) => ({ x: p.x, y: p.yConfig })));
+  const filesPath  = buildPath(points.map((p) => ({ x: p.xPct, y: p.yFiles })));
+  const loginsPath = buildPath(points.map((p) => ({ x: p.xPct, y: p.yLogins })));
+  const configPath = buildPath(points.map((p) => ({ x: p.xPct, y: p.yConfig })));
+  const filesAreaPath = `${filesPath} L100,100 L0,100 Z`;
 
-  const firstX = points[0]?.x ?? padL;
-  const lastX  = points[points.length - 1]?.x ?? width - padR;
-  const baseY  = padT + plotH;
-  const filesAreaPath = `${filesPath} L${lastX.toFixed(1)},${baseY} L${firstX.toFixed(1)},${baseY} Z`;
-
-  const selected = points[activeIndex] ?? points[points.length - 1]!;
-  // Keep callout pill safely inside horizontal plot bounds even on narrow viewports.
-  const tooltipLeftPct = Math.min(72, Math.max(28, (selected.x / width) * 100));
+  const selected       = points[activeIndex] ?? points[points.length - 1]!;
+  const tooltipLeftPct = Math.min(72, Math.max(28, selected.xPct));
 
   return (
     <figure className="flex min-w-0 flex-col gap-3">
+      {/* Legend + active day summary (uniform text-xs) */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-[var(--storage-images)]" aria-hidden="true" />
+            <span className="size-2.5 rounded-full bg-[var(--storage-images)]" aria-hidden="true" />
             File Ops ({selected.fileOps})
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-[var(--storage-videos)]" aria-hidden="true" />
+            <span className="size-2.5 rounded-full bg-[var(--storage-videos)]" aria-hidden="true" />
             Logins ({selected.logins})
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-[var(--storage-documents)]" aria-hidden="true" />
-            Config &amp; Domains ({selected.configUpdates})
+            <span className="size-2.5 rounded-full bg-[var(--storage-documents)]" aria-hidden="true" />
+            Updates ({selected.configUpdates})
           </span>
         </div>
-        <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+        <span className="font-medium text-foreground tabular-nums">
           {selected.dateLabel}: {(selected.fileOps + selected.logins + selected.configUpdates).toLocaleString()} events
         </span>
       </div>
 
-      <div className="relative w-full min-w-0 overflow-hidden">
-        {/* Floating metric pill synced to active day */}
-        <div
-          className="pointer-events-none absolute top-0.5 z-10 max-w-[calc(100%-1rem)] -translate-x-1/2 truncate rounded-lg border border-border bg-foreground px-2.5 py-1 text-[11px] font-medium text-background shadow-sm transition-[left] duration-150"
-          style={{ left: `${tooltipLeftPct}%` }}
-        >
-          {selected.dateLabel}: {selected.fileOps} file ops · {selected.logins} logins
+      {/* Responsive Chart Canvas: Y-axis HTML labels + SVG curves + circular HTML markers */}
+      <div className="flex min-w-0 items-stretch gap-2 pt-2">
+        <div className="flex shrink-0 flex-col justify-between pb-6 text-right text-xs text-muted-foreground tabular-nums select-none" aria-hidden="true">
+          {ticks.map((tick) => (
+            <span key={tick} className="leading-none">
+              {tick}
+            </span>
+          ))}
         </div>
 
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          role="img"
-          aria-label="7-day tenant platform activity line chart comparing file operations, logins, and configuration updates"
-          className="block h-auto w-full"
-        >
-          <defs>
-            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--storage-images)" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="var(--storage-images)" stopOpacity="0.01" />
-            </linearGradient>
-          </defs>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="relative h-44 w-full min-w-0 sm:h-48">
+            {/* Floating metric pill synced to selected day */}
+            <div
+              className="pointer-events-none absolute top-0 z-20 max-w-[calc(100%-0.5rem)] -translate-x-1/2 truncate rounded-lg border border-border bg-foreground px-2.5 py-1 text-xs font-medium text-background shadow-sm transition-[left] duration-150"
+              style={{ left: `${tooltipLeftPct}%` }}
+            >
+              {selected.dateLabel}: {selected.fileOps} files · {selected.logins} logins
+            </div>
 
-          {/* Horizontal gridlines and Y labels */}
-          {ticks.map((tick) => {
-            const y = padT + plotH - (tick / maxVal) * plotH;
-            return (
-              <g key={tick}>
-                <line
-                  x1={padL}
-                  y1={y}
-                  x2={width - padR}
-                  y2={y}
-                  stroke="var(--border)"
-                  strokeDasharray={tick === 0 ? undefined : "3 4"}
-                  strokeWidth="1"
+            {/* Horizontal dashed gridlines */}
+            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
+              {ticks.map((tick, idx) => (
+                <div
+                  key={tick}
+                  className={idx === ticks.length - 1 ? "border-b border-border" : "border-b border-dashed border-border/80"}
                 />
-                <text
-                  x={padL - 8}
-                  y={y + 4}
-                  textAnchor="end"
-                  fill="var(--fg-subtle)"
-                  fontSize="10"
-                >
-                  {tick}
-                </text>
-              </g>
-            );
-          })}
+              ))}
+            </div>
 
-          {/* Soft wash under primary File Operations series */}
-          <path d={filesAreaPath} fill={`url(#${gradId})`} />
+            {/* Active vertical guide line */}
+            <div
+              className="pointer-events-none absolute inset-y-0 w-px border-l border-dashed border-muted-foreground/60 transition-[left] duration-150"
+              style={{ left: `${selected.xPct}%` }}
+              aria-hidden="true"
+            />
 
-          {/* Vertical guide line at selected day */}
-          <line
-            x1={selected.x}
-            y1={padT}
-            x2={selected.x}
-            y2={baseY}
-            stroke="var(--fg-subtle)"
-            strokeDasharray="3 3"
-            strokeWidth="1"
-            opacity="0.6"
-          />
+            {/* Scalable SVG curves (vector-effect keeps stroke crisp at all aspect ratios) */}
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="7-day tenant platform activity line chart comparing file operations, logins, and updates"
+              className="block size-full overflow-visible"
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--storage-images)" stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="var(--storage-images)" stopOpacity="0.01" />
+                </linearGradient>
+              </defs>
+              <path d={filesAreaPath} fill={`url(#${gradId})`} />
+              <path
+                d={filesPath}
+                fill="none"
+                stroke="var(--storage-images)"
+                strokeWidth="2.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+              <path
+                d={loginsPath}
+                fill="none"
+                stroke="var(--storage-videos)"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+              <path
+                d={configPath}
+                fill="none"
+                stroke="var(--storage-documents)"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
 
-          {/* Series lines */}
-          <path d={filesPath} fill="none" stroke="var(--storage-images)" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
-          <path d={loginsPath} fill="none" stroke="var(--storage-videos)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          <path d={configPath} fill="none" stroke="var(--storage-documents)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-
-          {/* Interactive hit targets and active dots per day */}
-          {points.map((pt, idx) => {
-            const isActive = idx === activeIndex;
-            return (
-              <g key={pt.dateLabel}>
-                <circle
-                  cx={pt.x}
-                  cy={pt.yFiles}
-                  r={isActive ? 4.5 : 2.5}
-                  fill="var(--card)"
-                  stroke="var(--storage-images)"
-                  strokeWidth={isActive ? 2.5 : 1.75}
-                />
-                <circle
-                  cx={pt.x}
-                  cy={pt.yLogins}
-                  r={isActive ? 4 : 2.25}
-                  fill="var(--card)"
-                  stroke="var(--storage-videos)"
-                  strokeWidth={isActive ? 2.25 : 1.5}
-                />
-                <circle
-                  cx={pt.x}
-                  cy={pt.yConfig}
-                  r={isActive ? 3.5 : 2}
-                  fill="var(--card)"
-                  stroke="var(--storage-documents)"
-                  strokeWidth={isActive ? 2 : 1.5}
-                />
-                <text
-                  x={pt.x}
-                  y={height - 8}
-                  textAnchor="middle"
-                  fill={isActive ? "var(--fg)" : "var(--fg-subtle)"}
-                  fontWeight={isActive ? 600 : 400}
-                  fontSize="10"
-                >
-                  {pt.dateLabel}
-                </text>
-                {/* Invisible wider hit column for smooth pointer inspection */}
-                <rect
-                  x={pt.x - plotW / (points.length * 2)}
-                  y={padT}
-                  width={plotW / points.length}
-                  height={plotH + 22}
-                  fill="transparent"
-                  className="cursor-pointer"
+            {/* Circular HTML point markers & hit zones */}
+            {points.map((pt, idx) => {
+              const isActive = idx === activeIndex;
+              return (
+                <button
+                  key={pt.dateLabel}
+                  type="button"
                   onMouseEnter={() => setActiveIndex(idx)}
+                  onFocus={() => setActiveIndex(idx)}
                   onClick={() => setActiveIndex(idx)}
-                />
-              </g>
-            );
-          })}
-        </svg>
-      </div>
+                  aria-label={`${pt.dateLabel}: ${pt.fileOps} file operations, ${pt.logins} logins, ${pt.configUpdates} updates`}
+                  aria-pressed={isActive}
+                  style={{ left: `${pt.xPct}%` }}
+                  className="group absolute inset-y-0 z-10 w-8 -translate-x-1/2 cursor-pointer focus-visible:outline-none"
+                >
+                  <span
+                    className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--storage-images)] bg-card transition-transform ${
+                      isActive ? "size-3 scale-110" : "size-2 group-hover:scale-125"
+                    }`}
+                    style={{ top: `${pt.yFiles}%` }}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--storage-videos)] bg-card transition-transform ${
+                      isActive ? "size-2.5 scale-110" : "size-2 group-hover:scale-125"
+                    }`}
+                    style={{ top: `${pt.yLogins}%` }}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--storage-documents)] bg-card transition-transform ${
+                      isActive ? "size-2.5 scale-110" : "size-1.5 group-hover:scale-125"
+                    }`}
+                    style={{ top: `${pt.yConfig}%` }}
+                    aria-hidden="true"
+                  />
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Accessible day selector pills for keyboard users */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5" role="group" aria-label="Select day in activity trend">
-        {points.map((pt, idx) => (
-          <button
-            key={pt.dateLabel}
-            type="button"
-            onClick={() => setActiveIndex(idx)}
-            onFocus={() => setActiveIndex(idx)}
-            aria-pressed={idx === activeIndex}
-            className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
-              idx === activeIndex
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            {pt.dateLabel}
-          </button>
-        ))}
+          {/* Crisp 12px HTML X-axis date pills (never shrink on mobile) */}
+          <div className="grid grid-cols-7 gap-1 text-center text-xs">
+            {points.map((pt, idx) => {
+              const isActive = idx === activeIndex;
+              return (
+                <button
+                  key={pt.dateLabel}
+                  type="button"
+                  onClick={() => setActiveIndex(idx)}
+                  className={`truncate rounded-md px-1 py-1 text-xs transition-colors ${
+                    isActive
+                      ? "bg-foreground font-medium text-background"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  {pt.dateLabel.replace("Dec ", "D")}
+                  <span className="hidden sm:inline">{" "}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       <figcaption className="sr-only">
@@ -234,9 +224,10 @@ export function ActivityTrendLineChart() {
 }
 
 /**
- * Description: Render an interactive 7-month SVG Area Chart for tenant storage growth over time.
- * Input: Optional live capacity and used GB overrides; falls back to SAMPLE_STORAGE_TREND.
- * Output: Accessible SVG area chart with dashed capacity line and month selector.
+ * Description: Render an interactive 7-month Area Chart for tenant storage growth over time
+ *   with responsive HTML axes so labels remain 12px on all viewports.
+ * Input: None (uses SAMPLE_STORAGE_TREND).
+ * Output: Accessible area chart with dashed capacity line and month selector.
  * Use case: StorageTrendCard inside the Tenant Dashboard Bento Grid.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
@@ -246,32 +237,22 @@ export function StorageTrendAreaChart() {
   const areaGradId = useId();
   const [activeIdx, setActiveIdx] = useState<number>(SAMPLE_STORAGE_TREND.length - 1);
 
-  const width  = 420;
-  const height = 165;
-  const padL   = 40;
-  const padR   = 18;
-  const padT   = 16;
-  const padB   = 26;
-  const plotW  = width - padL - padR;
-  const plotH  = height - padT - padB;
-  const maxGb  = 500;
+  const maxGb = 500;
+  const ticks = [500, 250, 0];
 
   const pts = SAMPLE_STORAGE_TREND.map((item, idx) => {
-    const x = padL + (idx / (SAMPLE_STORAGE_TREND.length - 1)) * plotW;
-    const y = padT + plotH - (item.usedGb / maxGb) * plotH;
-    return { ...item, x, y, pct: Math.round((item.usedGb / item.capacityGb) * 100) };
+    const xPct = (idx / (SAMPLE_STORAGE_TREND.length - 1)) * 100;
+    const yPct = 100 - (item.usedGb / maxGb) * 100;
+    return { ...item, xPct, yPct, pct: Math.round((item.usedGb / item.capacityGb) * 100) };
   });
 
-  const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-  const firstX   = pts[0]?.x ?? padL;
-  const lastX    = pts[pts.length - 1]?.x ?? width - padR;
-  const baseY    = padT + plotH;
-  const areaPath = `${linePath} L${lastX.toFixed(1)},${baseY} L${firstX.toFixed(1)},${baseY} Z`;
+  const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.xPct.toFixed(2)},${p.yPct.toFixed(2)}`).join(" ");
+  const areaPath = `${linePath} L100,100 L0,100 Z`;
   const active   = pts[activeIdx] ?? pts[pts.length - 1]!;
 
   return (
-    <figure className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between text-xs">
+    <figure className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-medium text-foreground tabular-nums">
           {active.label}: {active.usedGb} GB ({active.pct}%)
         </span>
@@ -280,78 +261,98 @@ export function StorageTrendAreaChart() {
         </span>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label="Storage usage over time area chart from June to December"
-        className="block h-auto w-full"
-      >
-        <defs>
-          <linearGradient id={areaGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--storage-videos)" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="var(--storage-videos)" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
+      <div className="flex min-w-0 items-stretch gap-2">
+        <div className="flex shrink-0 flex-col justify-between pb-6 text-right text-xs text-muted-foreground tabular-nums select-none" aria-hidden="true">
+          {ticks.map((t) => (
+            <span key={t} className="leading-none">
+              {t}G
+            </span>
+          ))}
+        </div>
 
-        {[0, 250, 500].map((val) => {
-          const y = padT + plotH - (val / maxGb) * plotH;
-          return (
-            <g key={val}>
-              <line
-                x1={padL}
-                y1={y}
-                x2={width - padR}
-                y2={y}
-                stroke="var(--border)"
-                strokeDasharray={val === 500 ? "4 4" : undefined}
-                strokeWidth="1"
-              />
-              <text x={padL - 6} y={y + 3.5} textAnchor="end" fill="var(--fg-subtle)" fontSize="9.5">
-                {val}G
-              </text>
-            </g>
-          );
-        })}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="relative h-32 w-full min-w-0 sm:h-36">
+            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
+              {ticks.map((t, idx) => (
+                <div
+                  key={t}
+                  className={idx === ticks.length - 1 ? "border-b border-border" : "border-b border-dashed border-border/80"}
+                />
+              ))}
+            </div>
 
-        <path d={areaPath} fill={`url(#${areaGradId})`} />
-        <path d={linePath} fill="none" stroke="var(--storage-videos)" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
-
-        {pts.map((pt, idx) => {
-          const isCurrent = idx === activeIdx;
-          return (
-            <g key={pt.label}>
-              <circle
-                cx={pt.x}
-                cy={pt.y}
-                r={isCurrent ? 4.5 : 2.5}
-                fill="var(--card)"
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="Storage usage over time area chart from June to December"
+              className="block size-full overflow-visible"
+            >
+              <defs>
+                <linearGradient id={areaGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--storage-videos)" stopOpacity="0.24" />
+                  <stop offset="100%" stopColor="var(--storage-videos)" stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+              <path d={areaPath} fill={`url(#${areaGradId})`} />
+              <path
+                d={linePath}
+                fill="none"
                 stroke="var(--storage-videos)"
-                strokeWidth={isCurrent ? 2.5 : 1.75}
+                strokeWidth="2.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
               />
-              <text
-                x={pt.x}
-                y={height - 6}
-                textAnchor="middle"
-                fill={isCurrent ? "var(--fg)" : "var(--fg-subtle)"}
-                fontWeight={isCurrent ? 600 : 400}
-                fontSize="10"
-              >
-                {pt.label}
-              </text>
-              <rect
-                x={pt.x - plotW / (pts.length * 2)}
-                y={padT}
-                width={plotW / pts.length}
-                height={plotH + 20}
-                fill="transparent"
-                className="cursor-pointer"
-                onMouseEnter={() => setActiveIdx(idx)}
-                onClick={() => setActiveIdx(idx)}
-              />
-            </g>
-          );
-        })}
-      </svg>
+            </svg>
+
+            {pts.map((pt, idx) => {
+              const isCurrent = idx === activeIdx;
+              return (
+                <button
+                  key={pt.label}
+                  type="button"
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  onFocus={() => setActiveIdx(idx)}
+                  onClick={() => setActiveIdx(idx)}
+                  aria-label={`${pt.label}: ${pt.usedGb} GB used (${pt.pct}%)`}
+                  aria-pressed={isCurrent}
+                  style={{ left: `${pt.xPct}%` }}
+                  className="group absolute inset-y-0 z-10 w-7 -translate-x-1/2 cursor-pointer focus-visible:outline-none"
+                >
+                  <span
+                    className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--storage-videos)] bg-card transition-transform ${
+                      isCurrent ? "size-3 scale-110" : "size-2 group-hover:scale-125"
+                    }`}
+                    style={{ top: `${pt.yPct}%` }}
+                    aria-hidden="true"
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center text-xs">
+            {pts.map((pt, idx) => {
+              const isCurrent = idx === activeIdx;
+              return (
+                <button
+                  key={pt.label}
+                  type="button"
+                  onClick={() => setActiveIdx(idx)}
+                  className={`truncate rounded-md py-0.5 text-xs transition-colors ${
+                    isCurrent
+                      ? "bg-foreground font-medium text-background"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  {pt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
 
       <figcaption className="sr-only">
         Area chart showing isolated tenant storage usage increasing steadily from 190 GB in June to 325 GB out of 500 GB in December.
@@ -372,8 +373,8 @@ export function StorageTrendAreaChart() {
 export function UserDistributionDonutChart() {
   const [hovered, setHovered] = useState<"active" | "inactive" | null>(null);
 
-  const size          = 148;
-  const strokeWidth   = 18;
+  const size          = 136;
+  const strokeWidth   = 16;
   const radius        = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const activeFrac    = SAMPLE_USER_ANALYTICS.activePercent / 100;
@@ -391,7 +392,7 @@ export function UserDistributionDonutChart() {
     hovered === "active" ? "Active" : hovered === "inactive" ? "Inactive" : "Total Users";
 
   return (
-    <figure className="flex min-w-0 flex-col items-center gap-4 @[340px]/users:flex-row @[340px]/users:items-center @[340px]/users:justify-between">
+    <figure className="flex min-w-0 flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="relative flex shrink-0 items-center justify-center">
         <svg
           width={size}
@@ -441,24 +442,24 @@ export function UserDistributionDonutChart() {
           <span className="text-xl font-bold tracking-tight text-foreground tabular-nums">
             {centerValue}
           </span>
-          <span className="text-[11px] font-medium text-muted-foreground">{centerCaption}</span>
+          <span className="text-xs font-medium text-muted-foreground">{centerCaption}</span>
         </div>
       </div>
 
-      <div className="flex w-full min-w-0 flex-1 flex-col gap-2.5">
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-2">
         <button
           type="button"
           onMouseEnter={() => setHovered("active")}
           onMouseLeave={() => setHovered(null)}
           onFocus={() => setHovered("active")}
           onBlur={() => setHovered(null)}
-          className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-left transition-colors hover:bg-muted/60"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/60"
         >
-          <span className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
-            <span className="size-2.5 rounded-full bg-[var(--storage-images)]" aria-hidden="true" />
+          <span className="inline-flex items-center gap-2 font-medium text-foreground">
+            <span className="size-2.5 shrink-0 rounded-full bg-[var(--storage-images)]" aria-hidden="true" />
             Active users
           </span>
-          <span className="text-xs font-semibold text-foreground tabular-nums">
+          <span className="font-semibold text-foreground tabular-nums">
             {SAMPLE_USER_ANALYTICS.activeUsers.toLocaleString()}{" "}
             <span className="font-normal text-muted-foreground">({SAMPLE_USER_ANALYTICS.activePercent}%)</span>
           </span>
@@ -470,13 +471,13 @@ export function UserDistributionDonutChart() {
           onMouseLeave={() => setHovered(null)}
           onFocus={() => setHovered("inactive")}
           onBlur={() => setHovered(null)}
-          className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-left transition-colors hover:bg-muted/60"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/60"
         >
-          <span className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
-            <span className="size-2.5 rounded-full bg-[var(--storage-documents)]" aria-hidden="true" />
+          <span className="inline-flex items-center gap-2 font-medium text-foreground">
+            <span className="size-2.5 shrink-0 rounded-full bg-[var(--storage-documents)]" aria-hidden="true" />
             Inactive users
           </span>
-          <span className="text-xs font-semibold text-foreground tabular-nums">
+          <span className="font-semibold text-foreground tabular-nums">
             {SAMPLE_USER_ANALYTICS.inactiveUsers.toLocaleString()}{" "}
             <span className="font-normal text-muted-foreground">({SAMPLE_USER_ANALYTICS.inactivePercent}%)</span>
           </span>
@@ -498,7 +499,7 @@ export function UserDistributionDonutChart() {
 /**
  * Description: Render an interactive 6-month Bar Chart summarizing monthly platform events.
  * Input: None (uses deterministic SAMPLE_MONTHLY_ACTIVITY).
- * Output: Accessible stacked/grouped bar chart with active month breakdown readout.
+ * Output: Accessible stacked bar chart with active month breakdown readout and crisp 12px labels.
  * Use case: MonthlyActivityCard inside the Tenant Dashboard Bento Grid.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
@@ -510,7 +511,7 @@ export function MonthlyActivityBarChart() {
   const active    = SAMPLE_MONTHLY_ACTIVITY[selectedIdx] ?? SAMPLE_MONTHLY_ACTIVITY[SAMPLE_MONTHLY_ACTIVITY.length - 1]!;
 
   return (
-    <figure className="flex flex-col gap-3">
+    <figure className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-medium text-foreground tabular-nums">
           {active.month}: {active.totalEvents.toLocaleString()} events
@@ -521,7 +522,7 @@ export function MonthlyActivityBarChart() {
       </div>
 
       <div
-        className="grid h-36 min-w-0 grid-cols-6 items-end gap-1.5 rounded-xl border border-border/70 bg-muted/25 px-2 pt-4 pb-2.5 sm:gap-2.5 sm:px-3"
+        className="grid h-36 min-w-0 grid-cols-6 items-end gap-2 rounded-xl border border-border/70 bg-muted/25 px-3 pt-4 pb-2.5"
         role="group"
         aria-label="Monthly platform activity bar chart"
       >
@@ -553,7 +554,7 @@ export function MonthlyActivityBarChart() {
                 <div className="w-full flex-1 bg-[var(--storage-audio)]" />
               </div>
               <span
-                className={`text-[11px] tabular-nums ${
+                className={`text-xs tabular-nums ${
                   isCurrent ? "font-semibold text-foreground" : "text-muted-foreground"
                 }`}
               >
@@ -564,17 +565,17 @@ export function MonthlyActivityBarChart() {
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-xs bg-[var(--storage-images)]" aria-hidden="true" />
+          <span className="size-2.5 rounded-xs bg-[var(--storage-images)]" aria-hidden="true" />
           Logins
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-xs bg-[var(--storage-videos)]" aria-hidden="true" />
+          <span className="size-2.5 rounded-xs bg-[var(--storage-videos)]" aria-hidden="true" />
           File Ops
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-xs bg-[var(--storage-audio)]" aria-hidden="true" />
+          <span className="size-2.5 rounded-xs bg-[var(--storage-audio)]" aria-hidden="true" />
           Updates
         </span>
       </div>
