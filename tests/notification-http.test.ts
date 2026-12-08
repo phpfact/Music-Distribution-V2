@@ -434,3 +434,66 @@ describe("Notification API CSRF, Payload Validation & Same-Origin Guards", () =>
     expect(sameOriginDismiss.status).toBe(200);
   });
 });
+
+describe("Panel-Scoped Notification & Announcement API Routes (Cookie-Path Safe)", () => {
+  it("serves /platform/api/notifications/* on platform host and blocks it on tenant hosts", async () => {
+    const masterCookie = `md_platform_session=${fullPlatformToken}`;
+
+    const inboxOk = await sendHttp({ path: "/platform/api/notifications/inbox?page=1&pageSize=6", cookie: masterCookie });
+    expect(inboxOk.status).toBe(200);
+    expect(JSON.parse(inboxOk.body)).toHaveProperty("unreadCount");
+
+    const pushOk = await sendHttp({ path: "/platform/api/notifications/push/client-config", cookie: masterCookie });
+    expect(pushOk.status).toBe(200);
+    expect(pushOk.body).not.toContain("private_key");
+
+    const wrongHost = await sendHttp({
+      path: "/platform/api/notifications/inbox",
+      hostHeader: tenantHost,
+      cookie: masterCookie,
+    });
+    expect(wrongHost.status).toBe(404);
+  });
+
+  it("serves /tenant/api/* and /customer/api/* on tenant host with strict panel isolation", async () => {
+    const staffCookieStr = `md_tenant_session=${staffSessionToken}`;
+    const custCookieStr  = `md_customer_session=${customerToken}`;
+
+    const custInbox = await sendHttp({
+      path: "/customer/api/notifications/inbox?page=1&pageSize=6",
+      hostHeader: tenantHost,
+      cookie: custCookieStr,
+    });
+    expect(custInbox.status).toBe(200);
+    expect(custInbox.body).toContain(swNotificationTitle);
+
+    const custPush = await sendHttp({
+      path: "/customer/api/notifications/push/client-config",
+      hostHeader: tenantHost,
+      cookie: custCookieStr,
+    });
+    expect(custPush.status).toBe(200);
+
+    // Customer cookie cannot access tenant notifications or tenant announcements
+    const custOnTenant = await sendHttp({
+      path: "/tenant/api/notifications/inbox",
+      hostHeader: tenantHost,
+      cookie: custCookieStr,
+    });
+    expect(custOnTenant.status).toBe(401);
+
+    const custOnTenantAnn = await sendHttp({
+      path: "/tenant/api/workspace/announcements",
+      hostHeader: tenantHost,
+      cookie: custCookieStr,
+    });
+    expect(custOnTenantAnn.status).toBe(403);
+
+    const staffInbox = await sendHttp({
+      path: "/tenant/api/notifications/inbox",
+      hostHeader: tenantHost,
+      cookie: staffCookieStr,
+    });
+    expect(staffInbox.status).toBe(200);
+  });
+});

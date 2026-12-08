@@ -101,21 +101,6 @@ function appearanceSummary(appearance: Appearance): string {
 }
 
 /**
- * Description: Choose how wide the settings page itself may grow for the saved width.
- * Input: The saved width option.
- * Output: The Tailwind max-width class (room for the secondary menu included).
- * Use case: The page wrapper, so "Full Width" really uses the whole content area.
- * Author: Mr. Sachin Sharma
- * Created: 2026-10-15
- * Last modified: 2026-10-15
- */
-function pageWidthClass(width: Appearance["width"]): string {
-  if (width === "full") return "max-w-none";
-  if (width === "focused") return "max-w-5xl";
-  return "max-w-6xl";
-}
-
-/**
  * Description: Render the authenticated account's appearance form and account-bound feedback.
  * Input: Feedback validated by the authenticated server page.
  * Output: A keyed form, or a session-ended notice when no account is active.
@@ -315,7 +300,7 @@ function AppearanceForm({ saved, initialFeedback }: { saved: AppearanceState; in
     saved.source === "personal" ? "Personal override" : saved.source === "global" ? "Platform default" : "Application default";
 
   return (
-    <div className={cn("mx-auto flex w-full flex-col gap-4 sm:gap-5", pageWidthClass(saved.appearance.width))}>
+    <div className="flex w-full flex-col gap-4 sm:gap-5">
       <header className="min-w-0">
         <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-fg-muted sm:text-[11px]">Your workspace</p>
         <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Settings</h1>

@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
  */
 export default function PlatformModulesLoading() {
   return (
-    <div role="status" aria-label="Loading modules" className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+    <div role="status" aria-label="Loading modules" className="flex w-full flex-col gap-6">
       <span className="sr-only">Loading modules…</span>
       <div className="flex flex-col gap-2">
         <Skeleton className="h-3 w-20" />

@@ -14,6 +14,10 @@ import { ThemeToggle } from "./theme-toggle";
 
 type TopbarProps = {
   username: string;
+  /** Optional display name of the signed-in owner. */
+  fullName?: string | null;
+  /** Optional profile photo URL if available for the signed-in owner. */
+  avatarUrl?: string | null;
   /** The owner's role name (or "No active role") for the account menu. */
   roleLabel: string;
   /** The navigation the owner may see; the breadcrumb only names visible items. */
@@ -35,7 +39,7 @@ type TopbarProps = {
  * Created: 2026-10-15
  * Last modified: 2026-11-29
  */
-export function Topbar({ username, roleLabel, sections, drawerId, drawerOpen, onOpenDrawer, menuToggleRef, initialUnreadCount = 0 }: TopbarProps) {
+export function Topbar({ username, fullName, avatarUrl, roleLabel, sections, drawerId, drawerOpen, onOpenDrawer, menuToggleRef, initialUnreadCount = 0 }: TopbarProps) {
   const pathname      = usePathname();
   const current       = findActiveNavItem(pathname, sections.flatMap((section) => section.items));
   const child         = findActiveNavChild(pathname, current);
@@ -63,7 +67,7 @@ export function Topbar({ username, roleLabel, sections, drawerId, drawerOpen, on
         <NotificationBell panel="platform" inboxHref="/platform/notifications/inbox" initialUnreadCount={initialUnreadCount} />
         <ThemeToggle />
         <Separator orientation="vertical" className="h-4" />
-        <ProfileMenu username={username} roleLabel={roleLabel} />
+        <ProfileMenu username={username} fullName={fullName} avatarUrl={avatarUrl} roleLabel={roleLabel} />
       </div>
     </header>
   );

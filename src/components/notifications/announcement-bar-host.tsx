@@ -44,7 +44,7 @@ export function AnnouncementBarHost({
     if (dismissingId) return;
     setDismissingId(id);
     try {
-      const resp = await fetch(`/api/workspace/announcements/${encodeURIComponent(id)}/dismiss`, {
+      const resp = await fetch(`/tenant/api/workspace/announcements/${encodeURIComponent(id)}/dismiss`, {
         method: "POST",
       });
       if (resp.ok) {

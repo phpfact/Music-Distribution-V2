@@ -8,6 +8,19 @@ import { Spinner } from "@/components/ui/spinner";
 
 export type NotificationPanel = "platform" | "tenant" | "customer";
 
+/**
+ * Description: Return the panel-scoped Notification API base path so browser requests include the panel's path-scoped session cookie.
+ * Input: Panel identifier (`platform` | `tenant` | `customer`).
+ * Output: Base path string (`/<panel>/api/notifications`).
+ * Use case: NotificationBell, NotificationInboxView, and PushClientManager fetch calls.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-08
+ * Last modified: 2026-12-08
+ */
+export function notificationApiBase(panel: NotificationPanel): string {
+  return `/${panel}/api/notifications`;
+}
+
 type PublicPushClientConfig = {
   enabled: boolean;
   configured: boolean;
@@ -113,7 +126,7 @@ async function syncFirebaseToken(
     }
   });
 
-  const resp = await fetch("/api/notifications/push/subscriptions", {
+  const resp = await fetch(`${notificationApiBase(panel)}/push/subscriptions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -164,7 +177,7 @@ export function PushClientManager({ panel }: { panel: NotificationPanel }) {
     let cancelled = false;
     (async () => {
       try {
-        const resp = await fetch(`/api/notifications/push/client-config?panel=${encodeURIComponent(panel)}`, {
+        const resp = await fetch(`${notificationApiBase(panel)}/push/client-config`, {
           cache: "no-store",
         });
         if (!resp.ok) return;
@@ -277,7 +290,7 @@ export function PushOptInControl({ panel }: { panel: NotificationPanel }) {
       return;
     }
     try {
-      const resp = await fetch(`/api/notifications/push/client-config?panel=${encodeURIComponent(panel)}`, {
+      const resp = await fetch(`${notificationApiBase(panel)}/push/client-config`, {
         cache: "no-store",
       });
       if (!resp.ok) {
@@ -319,7 +332,7 @@ export function PushOptInControl({ panel }: { panel: NotificationPanel }) {
     setBusy(true);
     setErrorMsg(null);
     try {
-      const resp = await fetch(`/api/notifications/push/client-config?panel=${encodeURIComponent(panel)}`, {
+      const resp = await fetch(`${notificationApiBase(panel)}/push/client-config`, {
         cache: "no-store",
       });
       if (!resp.ok) throw new Error("Could not load push configuration.");

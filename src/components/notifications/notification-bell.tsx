@@ -14,6 +14,7 @@ import { NOTIFICATION_TYPE_LABELS, type NotificationTypeValue } from "@/lib/noti
 import { cn } from "@/lib/utils";
 import {
   NOTIFICATION_RECEIVED_EVENT,
+  notificationApiBase,
   PushClientManager,
   PushOptInControl,
   type NotificationPanel,
@@ -66,7 +67,7 @@ export function NotificationBell({
       setActionError(null);
       try {
         const resp = await fetch(
-          `/api/notifications/inbox?panel=${encodeURIComponent(panel)}&page=1&pageSize=6`,
+          `${notificationApiBase(panel)}/inbox?page=1&pageSize=6`,
           { cache: "no-store" },
         );
         if (!resp.ok) {
@@ -117,7 +118,7 @@ export function NotificationBell({
   async function handleMarkRead(id: string) {
     setActionError(null);
     try {
-      const resp = await fetch("/api/notifications/inbox", {
+      const resp = await fetch(`${notificationApiBase(panel)}/inbox`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ panel, action: "mark_read", id }),
@@ -141,7 +142,7 @@ export function NotificationBell({
     setMarkingAll(true);
     setActionError(null);
     try {
-      const resp = await fetch("/api/notifications/inbox", {
+      const resp = await fetch(`${notificationApiBase(panel)}/inbox`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ panel, action: "mark_all_read" }),
@@ -220,7 +221,12 @@ export function NotificationBell({
                 Loading notifications…
               </div>
             ) : error ? (
-              <div className="p-4 text-center text-sm text-destructive">{error}</div>
+              <div className="flex flex-col items-center gap-2 p-4 text-center text-sm text-destructive">
+                <p>{error}</p>
+                <Button type="button" variant="outline" size="xs" onClick={() => void loadRecent(false)}>
+                  Retry
+                </Button>
+              </div>
             ) : items.length === 0 ? (
               <div className="p-4">
                 <EmptyState

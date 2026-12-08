@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { NO_ACTIVE_ROLE_LABEL, PermissionSync } from "@/components/shared";
 import { SupportRealtimeProvider } from "@/components/support/support-realtime-provider";
 import { requirePlatformAccess } from "@/lib/authz/platform";
+import { getControlDb } from "@/lib/db/control";
 import { listInboxNotifications } from "@/lib/notifications/inbox";
 import { resolvePlatformSupportActor } from "@/lib/support/auth";
 import { getSupportUnreadSummary } from "@/lib/support/chat-service";
@@ -31,9 +32,13 @@ export default async function PlatformConsoleLayout({ children }: Readonly<{ chi
   // Not the guard: every page checks its own privilege, since a layout does not
   // re-render on every navigation. Memoized, so the pages ask only once.
   const { session, access } = await requirePlatformAccess();
-  const [collapsed, inboxMeta, supportUnread] = await Promise.all([
+  const [collapsed, inboxMeta, ownerProfile, supportUnread] = await Promise.all([
     cookies().then((store) => isSidebarCollapsed(store.get(SIDEBAR_COOKIE_NAME)?.value)),
     listInboxNotifications({ scope: "platform_owner", ownerId: session.owner.id }, { page: 1, pageSize: 1 }),
+    getControlDb().platformOwner.findUnique({
+      where: { id: session.owner.id },
+      select: { fullName: true },
+    }),
     access.can("platform.support.view")
       ? resolvePlatformSupportActor().then((actor) =>
           actor ? getSupportUnreadSummary(actor) : { totalUnreadMessages: 0, unreadConversations: 0 },
@@ -46,6 +51,7 @@ export default async function PlatformConsoleLayout({ children }: Readonly<{ chi
   const shell = (
     <ConsoleShell
       username={session.owner.username}
+      fullName={ownerProfile?.fullName ?? null}
       roleLabel={roleLabel}
       permissions={[...access.permissions]}
       initialCollapsed={collapsed}

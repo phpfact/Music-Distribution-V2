@@ -18,7 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import type { InboxItemView, InboxPageResult } from "@/lib/notifications/inbox";
 import { NOTIFICATION_TYPE_LABELS, type NotificationTypeValue } from "@/lib/notifications/types";
 import { cn } from "@/lib/utils";
-import { PushOptInControl, type NotificationPanel } from "./push-client-manager";
+import { notificationApiBase, PushOptInControl, type NotificationPanel } from "./push-client-manager";
 
 type NotificationInboxViewProps = {
   panel: NotificationPanel;
@@ -59,7 +59,7 @@ export function NotificationInboxView({ panel, initialData }: NotificationInboxV
       setActionError(null);
       try {
         const resp = await fetch(
-          `/api/notifications/inbox?panel=${encodeURIComponent(panel)}&filter=${nextFilter}&page=${nextPage}&pageSize=15`,
+          `${notificationApiBase(panel)}/inbox?filter=${nextFilter}&page=${nextPage}&pageSize=15`,
           { cache: "no-store" },
         );
         if (!resp.ok) {
@@ -86,7 +86,7 @@ export function NotificationInboxView({ panel, initialData }: NotificationInboxV
     if (item.isRead) return;
     setActionError(null);
     try {
-      const resp = await fetch("/api/notifications/inbox", {
+      const resp = await fetch(`${notificationApiBase(panel)}/inbox`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ panel, action: "mark_read", id: item.id }),
@@ -113,7 +113,7 @@ export function NotificationInboxView({ panel, initialData }: NotificationInboxV
     setMarkAll(true);
     setActionError(null);
     try {
-      const resp = await fetch("/api/notifications/inbox", {
+      const resp = await fetch(`${notificationApiBase(panel)}/inbox`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ panel, action: "mark_all_read" }),

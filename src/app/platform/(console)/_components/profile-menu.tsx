@@ -1,6 +1,5 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { logoutAction } from "@/app/platform/actions";
@@ -18,49 +17,34 @@ import { Avatar } from "./avatar";
 import { Icon } from "./icons";
 import { SignOutButton } from "./sign-out-button";
 
-// The same fixed-length mask as SensitiveValue: it never reveals the username's length.
-const USERNAME_MASK = "••••••••••";
-
 type ProfileMenuProps = {
   username: string;
-  /** The owner's role name (or "No active role"), shown instead of the sensitive username. */
+  /** Optional display name of the signed-in owner (falls back to username). */
+  fullName?: string | null;
+  /** Optional profile photo URL if available for the signed-in owner. */
+  avatarUrl?: string | null;
+  /** The owner's role name (or "No active role"), shown in the account menu. */
   roleLabel: string;
 };
 
 /**
- * Description: Render the owner's account menu without showing the username by default.
- * Input: The signed-in owner's username and role label.
- * Output: A trigger with the role name and its initials; a menu with the
- *   masked username, a "Show username" / "Hide username" item (eye icon), the
- *   settings link and the native sign-out Server Action form.
- * Use case: The console top bar on every page (CLAUDE.md sensitive-data masking:
- *   usernames are masked by default and revealed only on request).
+ * Description: Render the owner's account menu with circular avatar, display name, and username.
+ * Input: The signed-in owner's username, optional full name/profile photo, and role label.
+ * Output: A trigger with circular initials/photo avatar and name; a dropdown showing
+ *   the avatar, full name, username, role, settings links, and sign-out action.
+ * Use case: The console top bar on every page.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-10-16
+ * Last modified: 2026-12-08
  */
-export function ProfileMenu({ username, roleLabel }: ProfileMenuProps) {
+export function ProfileMenu({ username, fullName, avatarUrl, roleLabel }: ProfileMenuProps) {
   const [open, setOpen] = useState(false);
-  // Masked by default; reset whenever the menu closes.
-  const [usernameVisible, setUsernameVisible] = useState(false);
-
-  /**
-   * Description: Open or close the menu, hiding the username again on close.
-   * Input: The requested open state.
-   * Output: Updated menu state.
-   * Use case: DropdownMenu's onOpenChange.
-   * Author: Mr. Sachin Sharma
-   * Created: 2026-10-15
-   * Last modified: 2026-10-15
-   */
-  function changeOpen(next: boolean) {
-    setOpen(next);
-    if (!next) setUsernameVisible(false);
-  }
+  const trimmedName     = fullName?.trim() || null;
+  const displayName     = trimmedName ?? username;
 
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={changeOpen}>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
@@ -68,10 +52,9 @@ export function ProfileMenu({ username, roleLabel }: ProfileMenuProps) {
             aria-label="Account menu"
             className="h-8 max-w-full gap-2 rounded-md px-1.5 text-fg hover:bg-accent sm:pr-2"
           >
-            {/* Role initials: the username's letters would reveal part of it. */}
-            <Avatar name={roleLabel} size="sm" />
+            <Avatar name={displayName} src={avatarUrl} size="sm" />
             <span className="hidden max-w-[10rem] truncate text-xs font-medium sm:block">
-              {roleLabel}
+              {displayName}
             </span>
             <Icon
               name="chevron-down"
@@ -81,33 +64,19 @@ export function ProfileMenu({ username, roleLabel }: ProfileMenuProps) {
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="end" sideOffset={8} className="w-64">
-          <DropdownMenuLabel className="space-y-0.5 font-normal">
-            <p className="text-xs text-muted-foreground">Signed in as</p>
-            <p className="truncate text-sm font-medium">
-              {usernameVisible ? (
-                username
-              ) : (
-                <>
-                  {/* Dots for the eye; screen readers hear "hidden" instead. */}
-                  <span aria-hidden="true" className="tracking-[0.2em] text-muted-foreground">
-                    {USERNAME_MASK}
-                  </span>
-                  <span className="sr-only">Username hidden</span>
-                </>
-              )}
-            </p>
-            <p className="text-xs text-muted-foreground">{roleLabel}</p>
+          <DropdownMenuLabel className="p-2 font-normal">
+            <div className="flex items-center gap-2.5">
+              <Avatar name={displayName} src={avatarUrl} size="md" />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-[11px] text-muted-foreground">Signed in as</p>
+                <p className="truncate text-sm font-medium text-fg">{displayName}</p>
+                {trimmedName ? (
+                  <p className="truncate text-xs text-muted-foreground">@{username}</p>
+                ) : null}
+                <p className="truncate text-xs text-muted-foreground">{roleLabel}</p>
+              </div>
+            </div>
           </DropdownMenuLabel>
-          {/* A menu item, so keyboard users reach it; selecting it keeps the menu open. */}
-          <DropdownMenuItem
-            onSelect={(event) => {
-              event.preventDefault();
-              setUsernameVisible((visible) => !visible);
-            }}
-          >
-            {usernameVisible ? <EyeOff className="size-4 shrink-0" /> : <Eye className="size-4 shrink-0" />}
-            {usernameVisible ? "Hide username" : "Show username"}
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
             <Link href={getNavItem("settings").href}>

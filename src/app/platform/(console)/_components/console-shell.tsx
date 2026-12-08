@@ -16,6 +16,10 @@ const DESKTOP_QUERY = "(min-width: 64rem)";
 
 type ConsoleShellProps = {
   username: string;
+  /** Optional display name of the signed-in owner. */
+  fullName?: string | null;
+  /** Optional profile photo URL if available for the signed-in owner. */
+  avatarUrl?: string | null;
   /** The owner's role name (or "No active role"), shown in the account menu. */
   roleLabel: string;
   /** The owner's granted platform privilege keys: the navigation shows only what they allow. */
@@ -36,7 +40,7 @@ type ConsoleShellProps = {
  * Created: 2026-10-14
  * Last modified: 2026-11-29
  */
-export function ConsoleShell({ username, roleLabel, permissions, initialCollapsed, initialUnreadCount = 0, children }: ConsoleShellProps) {
+export function ConsoleShell({ username, fullName, avatarUrl, roleLabel, permissions, initialCollapsed, initialUnreadCount = 0, children }: ConsoleShellProps) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuToggleRef = useRef<HTMLButtonElement>(null);
@@ -134,7 +138,7 @@ export function ConsoleShell({ username, roleLabel, permissions, initialCollapse
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <Topbar username={username} roleLabel={roleLabel} sections={sections} drawerId={drawerId} drawerOpen={drawerOpen} onOpenDrawer={() => setDrawerOpen(true)} menuToggleRef={menuToggleRef} initialUnreadCount={initialUnreadCount} />
+          <Topbar username={username} fullName={fullName} avatarUrl={avatarUrl} roleLabel={roleLabel} sections={sections} drawerId={drawerId} drawerOpen={drawerOpen} onOpenDrawer={() => setDrawerOpen(true)} menuToggleRef={menuToggleRef} initialUnreadCount={initialUnreadCount} />
           <main id="main-content" tabIndex={-1} className="relative flex-1 overflow-y-auto focus:outline-none">
             {/* Full Width removes only the content cap, keeping mobile gutters. */}
             <div style={{ maxWidth: "var(--platform-content-max-width, 96rem)" }} className="mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
