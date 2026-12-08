@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireTenantAccess } from "@/lib/authz/workspace";
+import { getTenantStorageAnalytics, hasTenantReadyStorageBucket } from "@/lib/storage/tracking";
 import type { CustomerSummary } from "@/lib/workspace/customer-rules";
 import { getCustomerSummary } from "@/lib/workspace/customers";
 import { getRegistrationSummary, listRecentRegistrations } from "@/lib/workspace/registrations";
@@ -20,47 +21,57 @@ import { accountTypeLabel, type RegistrationRow, type RegistrationSummary } from
 import { loadTenantCustomerRecordsAction } from "../customers/actions";
 import { TENANT_REGISTRATIONS_PATH } from "../navigation";
 import { loadTenantRegistrationRecordsAction } from "../registrations/actions";
+import { TenantStorageWidget } from "./_components/tenant-storage-widget";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 /** The page's sections (secondary-menu targets), in page order. */
 const SECTIONS = {
   overview: { id: "dashboard-overview", label: "Overview" },
+  storage:  { id: "dashboard-storage", label: "Storage" },
   activity: { id: "dashboard-activity", label: "Activity" },
   recent:   { id: "dashboard-recent-registrations", label: "Recent registrations" },
 } as const;
 
 /**
- * Description: Render the tenant staff dashboard (shadcn dashboard-01 layout).
+ * Description: Render the tenant staff dashboard in a responsive Bento Grid layout.
  * Input: None (tenant from the Host header, user and privileges from the tenant
  *   area session).
  * Output: Welcome heading; a warning notice when the user has no active role;
- *   summary cards (real counts with details popups: Pending approvals with
- *   tenant.registrations.view, Active customers with tenant.customers.view;
- *   honest "coming soon" cards for unbuilt modules); the activity card (empty
- *   until analytics exist); the recent registrations table
- *   (tenant.registrations.view only). No invented figures.
+ *   Bento Grid widgets filtered by privilege: Overview KPI cards (Pending approvals
+ *   with tenant.registrations.view, Active customers with tenant.customers.view,
+ *   Releases & Royalties placeholders), Tenant Storage Allocation widget (with
+ *   tenant.subscription.view), Distribution activity card, and Recent registrations
+ *   table (tenant.registrations.view). No invented figures.
  * Use case: /tenant/dashboard — the landing page after a tenant staff sign-in
  *   (available to every active staff user; widgets are filtered by privilege).
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-08
  */
 export default async function TenantDashboardPage() {
   // Step 1: the signed-in staff user of this host (redirects to /login otherwise).
   const area = await requireTenantAccess();
 
-  // Step 2: real registration data, only with the registrations privilege.
+  // Step 2: check section privileges and load each widget's data strictly for `area.tenant.id`.
   const canSeeRegistrations = area.authz.can("tenant.registrations.view");
-  const summary             = canSeeRegistrations ? await getRegistrationSummary(area.db) : null;
-  const recent              = canSeeRegistrations ? await listRecentRegistrations(area.db, 5) : [];
+  const canSeeCustomers     = area.authz.can("tenant.customers.view");
+  const canSeeStorage       = area.authz.can("tenant.subscription.view");
 
-  // Step 2b: the customers figure (every active main customer), only with the customers privilege.
-  const canSeeCustomers = area.authz.can("tenant.customers.view");
-  const customers       = canSeeCustomers ? await getCustomerSummary(area.db) : null;
+  const [summary, recent, customers, storageAnalytics, hasReadyBucket] = await Promise.all([
+    canSeeRegistrations ? getRegistrationSummary(area.db) : Promise.resolve(null),
+    canSeeRegistrations ? listRecentRegistrations(area.db, 5) : Promise.resolve([]),
+    canSeeCustomers ? getCustomerSummary(area.db) : Promise.resolve(null),
+    canSeeStorage ? getTenantStorageAnalytics(area.tenant.id) : Promise.resolve(null),
+    canSeeStorage ? hasTenantReadyStorageBucket(area.tenant.id) : Promise.resolve(false),
+  ]);
 
-  // The menu follows the sections that are actually shown.
-  const menuItems: SecondaryMenuItem[] = [SECTIONS.overview, SECTIONS.activity];
+  const showStorageWidget = canSeeStorage && storageAnalytics !== null;
+
+  // Step 3: the secondary menu follows the sections that are actually shown.
+  const menuItems: SecondaryMenuItem[] = [SECTIONS.overview];
+  if (showStorageWidget) menuItems.push(SECTIONS.storage);
+  menuItems.push(SECTIONS.activity);
   if (canSeeRegistrations) menuItems.push(SECTIONS.recent);
 
   return (
@@ -75,20 +86,50 @@ export default async function TenantDashboardPage() {
         </div>
       ) : null}
       <div className="px-4 lg:px-6">
-        <SectionedLayout items={menuItems} variant="top" contentClassName="flex flex-col gap-4 md:gap-6">
-          <section id={SECTIONS.overview.id} aria-label="Overview">
-            <OverviewCards summary={summary} customers={customers} />
+        <SectionedLayout
+          items={menuItems}
+          variant="top"
+          contentClassName="grid grid-cols-1 gap-4 md:gap-5 @5xl/main:grid-cols-12 @5xl/main:items-stretch"
+        >
+          <section
+            id={SECTIONS.overview.id}
+            aria-label="Overview"
+            className={showStorageWidget ? "@5xl/main:col-span-5" : "@5xl/main:col-span-12"}
+          >
+            <OverviewCards
+              summary={summary}
+              customers={customers}
+              compactBento={showStorageWidget}
+            />
           </section>
 
-          <section id={SECTIONS.activity.id} aria-labelledby={`${SECTIONS.activity.id}-title`}>
-            <Card className="@container/card">
+          {showStorageWidget ? (
+            <section
+              id={SECTIONS.storage.id}
+              aria-labelledby={`${SECTIONS.storage.id}-title`}
+              className="@5xl/main:col-span-7"
+            >
+              <TenantStorageWidget
+                analytics={storageAnalytics}
+                hasReadyBucket={hasReadyBucket}
+                headingId={`${SECTIONS.storage.id}-title`}
+              />
+            </section>
+          ) : null}
+
+          <section
+            id={SECTIONS.activity.id}
+            aria-labelledby={`${SECTIONS.activity.id}-title`}
+            className={canSeeRegistrations ? "@5xl/main:col-span-5" : "@5xl/main:col-span-12"}
+          >
+            <Card className="@container/card flex h-full flex-col justify-between bg-gradient-to-t from-primary/5 to-card shadow-xs dark:bg-card">
               <CardHeader>
                 <CardTitle>
                   <h2 id={`${SECTIONS.activity.id}-title`}>Distribution activity</h2>
                 </CardTitle>
                 <CardDescription>Streams and store deliveries over time.</CardDescription>
               </CardHeader>
-              <CardContent className="px-2 sm:px-6">
+              <CardContent className="flex flex-1 items-center px-2 sm:px-6">
                 <EmptyState
                   icon="activity"
                   title="No activity yet"
@@ -99,7 +140,11 @@ export default async function TenantDashboardPage() {
           </section>
 
           {canSeeRegistrations ? (
-            <section id={SECTIONS.recent.id} aria-labelledby={`${SECTIONS.recent.id}-title`}>
+            <section
+              id={SECTIONS.recent.id}
+              aria-labelledby={`${SECTIONS.recent.id}-title`}
+              className="@5xl/main:col-span-7"
+            >
               <RecentRegistrations rows={recent} />
             </section>
           ) : null}
@@ -110,22 +155,37 @@ export default async function TenantDashboardPage() {
 }
 
 /**
- * Description: Render the summary cards of the dashboard.
- * Input: The registration counts (null without tenant.registrations.view) and
- *   the customer counts (null without tenant.customers.view).
- * Output: Pending approvals (registrations) and Active customers (every active
- *   main customer: sign-ups and customers added by the tenant) as clickable
- *   real counts, each only when its counts were loaded (i.e. with its
- *   privilege), and the Releases and Royalties cards, which say the modules
- *   are not available yet instead of showing numbers.
+ * Description: Render the summary cards of the dashboard in either compact Bento mode (alongside
+ *   the Storage Allocation Bento card) or full-width 4-column row mode.
+ * Input: The registration counts (null without tenant.registrations.view), the customer counts
+ *   (null without tenant.customers.view), and whether compactBento mode is active.
+ * Output: Pending approvals (registrations) and Active customers as clickable real counts, each
+ *   only when its privilege allows, plus Releases and Royalties placeholder cards.
  * Use case: TenantDashboardPage.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-08
  */
-function OverviewCards({ summary, customers }: { summary: RegistrationSummary | null; customers: CustomerSummary | null }) {
+function OverviewCards({
+  summary,
+  customers,
+  compactBento,
+}: {
+  summary: RegistrationSummary | null;
+  customers: CustomerSummary | null;
+  compactBento: boolean;
+}) {
+  const cardCount = (summary ? 1 : 0) + (customers ? 1 : 0) + 2;
+  const gridClass = compactBento
+    ? cardCount === 2
+      ? "h-full auto-rows-fr px-0 lg:px-0 *:data-[slot=card]:h-full *:data-[slot=card]:justify-between @xl/main:grid-cols-2 @5xl/main:grid-cols-1"
+      : cardCount === 3
+        ? "h-full auto-rows-fr px-0 lg:px-0 *:data-[slot=card]:h-full *:data-[slot=card]:justify-between @xl/main:grid-cols-2 @5xl/main:grid-cols-2 @xl/main:[&>*:first-child]:col-span-2"
+        : "h-full auto-rows-fr px-0 lg:px-0 *:data-[slot=card]:h-full *:data-[slot=card]:justify-between @xl/main:grid-cols-2 @5xl/main:grid-cols-2"
+    : "px-0 lg:px-0";
+
   return (
-    <SectionCards className="px-0 lg:px-0">
+    <SectionCards className={gridClass}>
       {/* Gated widgets: each is hidden entirely without its privilege. */}
       {summary ? (
         <SectionCard
@@ -234,7 +294,7 @@ function ActiveCustomersFigure({ customers }: { customers: CustomerSummary }) {
  */
 function RecentRegistrations({ rows }: { rows: RegistrationRow[] }) {
   return (
-    <Card>
+    <Card className="flex h-full flex-col bg-gradient-to-t from-primary/5 to-card shadow-xs dark:bg-card">
       <CardHeader>
         <CardTitle>
           <h2 id={`${SECTIONS.recent.id}-title`}>Recent registrations</h2>

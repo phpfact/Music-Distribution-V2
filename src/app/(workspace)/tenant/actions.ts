@@ -13,6 +13,8 @@ import { WORKSPACE_COOKIES, workspaceCookieOptions } from "@/lib/workspace/cooki
 import { LOGIN_PATH, readAreaFingerprint, type AreaFingerprint } from "@/lib/workspace/guards";
 import { revokeWorkspaceSession } from "@/lib/workspace/logout";
 import { currentRequestContext } from "@/lib/request-context-server";
+import type { TenantPanelStorageObjectSummary, TenantWidgetObjectFilter } from "@/lib/storage/analytics-rules";
+import { listTenantStorageObjects } from "@/lib/storage/tracking";
 import { TENANT_BASE_PATH } from "./navigation";
 
 /**
@@ -109,5 +111,58 @@ export async function tenantFingerprintAction(): Promise<AreaFingerprint> {
   } catch (error) {
     console.error(`[authz] could not read the tenant privilege fingerprint: ${describeError(error)}`);
     throw new Error("The privilege check is unavailable right now.");
+  }
+}
+
+const VALID_TENANT_WIDGET_FILTERS = new Set<TenantWidgetObjectFilter>([
+  "all",
+  "images",
+  "videos",
+  "audio",
+  "documents",
+  "other",
+]);
+
+/**
+ * Description: Load the authenticated tenant's own tracked storage objects for CountDetails popups
+ *   on the Tenant Dashboard storage allocation widget.
+ * Input: Untrusted filter string (`all`, `images`, `videos`, `audio`, `documents`, `other`).
+ * Output: `{ ok: true, objects }` strictly scoped to `auth.area.tenant.id`, or `{ ok: false, error }`.
+ * Use case: Count Transparency popups inside TenantStorageWidget (`/tenant/dashboard`).
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-08
+ * Last modified: 2026-12-08
+ */
+export async function loadTenantStorageObjectsAction(
+  rawFilter: unknown,
+): Promise<{ ok: true; objects: TenantPanelStorageObjectSummary[] } | { ok: false; error: string }> {
+  // Step 1: verify tenant session and `tenant.subscription.view` privilege on the server.
+  const clientIp      = clientIpFromForwardedFor((await headers()).get("x-forwarded-for"));
+  const authorization = await authorizeTenantAction("tenant.subscription.view", { ipAddress: clientIp });
+  if (!authorization.ok) return { ok: false, error: authorization.error };
+
+  // Step 2: normalize filter safely; never accept tenantId from the client.
+  const filterText = typeof rawFilter === "string" ? rawFilter.trim() : "";
+  const safeFilter: TenantWidgetObjectFilter = VALID_TENANT_WIDGET_FILTERS.has(filterText as TenantWidgetObjectFilter)
+    ? (filterText as TenantWidgetObjectFilter)
+    : "all";
+
+  try {
+    const rows = await listTenantStorageObjects(authorization.area.tenant.id, safeFilter, 50);
+    // Strip internal infrastructure bucket names before sending records to the tenant panel.
+    const objects: TenantPanelStorageObjectSummary[] = rows.map((row) => ({
+      id: row.id,
+      storageKey: row.storageKey,
+      category: row.category,
+      source: row.source,
+      sizeBytes: row.sizeBytes,
+      mimeType: row.mimeType,
+      originalFilename: row.originalFilename,
+      createdAt: row.createdAt,
+    }));
+    return { ok: true, objects };
+  } catch (error) {
+    console.error(`[storage] failed to load tenant storage objects: ${describeError(error)}`);
+    return { ok: false, error: "Could not load stored file records right now." };
   }
 }

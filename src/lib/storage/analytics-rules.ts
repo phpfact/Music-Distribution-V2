@@ -303,3 +303,137 @@ export type TrackedStorageObjectSummary = {
   originalFilename: string | null;
   createdAt: string;
 };
+
+/** Tenant-safe object record (omits internal bucket names for workspace panels). */
+export type TenantPanelStorageObjectSummary = Omit<TrackedStorageObjectSummary, "bucketName">;
+
+export type TenantWidgetCategoryKey = "images" | "videos" | "audio" | "documents" | "other";
+export type TenantWidgetObjectFilter = "all" | TenantWidgetCategoryKey;
+
+export type TenantWidgetCategoryRow = {
+  key: TenantWidgetCategoryKey;
+  label: string;
+  formats: string;
+  description: string;
+  colorVar: string;
+  fileCount: number;
+  usedBytes: string;
+  percentageOfUsed: number;
+  percentageOfAllocated: number | null;
+};
+
+export const TENANT_WIDGET_CATEGORIES: readonly {
+  readonly key: TenantWidgetCategoryKey;
+  readonly label: string;
+  readonly formats: string;
+  readonly description: string;
+  readonly colorVar: string;
+}[] = [
+  {
+    key: "images",
+    label: "Images",
+    formats: "PNG, JPEG, WebP, SVG",
+    description: "Cover artwork, tenant profile avatars, and support image attachments.",
+    colorVar: "var(--storage-images)",
+  },
+  {
+    key: "videos",
+    label: "Videos",
+    formats: "MP4, MOV, WebM",
+    description: "Video releases, music videos, and visual media uploads.",
+    colorVar: "var(--storage-videos)",
+  },
+  {
+    key: "audio",
+    label: "Audio",
+    formats: "MP3, WAV, AAC",
+    description: "Audio tracks, masters, stems, and sound recordings.",
+    colorVar: "var(--storage-audio)",
+  },
+  {
+    key: "documents",
+    label: "Documents",
+    formats: "PDF, DOCX, XLS, PPT",
+    description: "PDFs, contracts, spreadsheets, text files, and support documents.",
+    colorVar: "var(--storage-documents)",
+  },
+  {
+    key: "other",
+    label: "Other",
+    formats: "Archives, backups, code",
+    description: "Archives, packages, database backups, and other tenant workspace files.",
+    colorVar: "var(--storage-other)",
+  },
+] as const;
+
+/**
+ * Description: Aggregate a 6-category TenantStorageAnalyticsSnapshot into the 5 file-type rows
+ *   displayed on the Tenant Dashboard widget (folding `other_files` and unified `database_backups`
+ *   into `Other` so totals always reconcile with unified allocation).
+ * Input: TenantStorageAnalyticsSnapshot.
+ * Output: Ordered array of 5 TenantWidgetCategoryRow entries (`images`, `videos`, `audio`, `documents`, `other`).
+ * Use case: Tenant Dashboard storage allocation Bento widget.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-08
+ * Last modified: 2026-12-08
+ */
+export function buildTenantStorageFileTypeBreakdown(
+  analytics: TenantStorageAnalyticsSnapshot,
+): TenantWidgetCategoryRow[] {
+  // Step 1: index incoming category metrics by key for O(1) lookup.
+  const byCategory = new Map<StorageCategoryKey, CategoryStorageBreakdown>(
+    analytics.categories.map((entry) => [entry.category, entry]),
+  );
+
+  const totalUsedBytes = toNonNegativeBigInt(analytics.totalUsedBytes);
+  const allocatedBytes = analytics.allocatedBytes !== null ? toNonNegativeBigInt(analytics.allocatedBytes) : null;
+
+  // Step 2: compute exact BigInt bytes and counts for each of the 5 display categories.
+  const imagesEntry    = byCategory.get("images");
+  const videosEntry    = byCategory.get("videos");
+  const audioEntry     = byCategory.get("audio");
+  const docsEntry      = byCategory.get("documents");
+  const otherFiles     = byCategory.get("other_files");
+  const backups        = byCategory.get("database_backups");
+
+  const imagesBytes    = toNonNegativeBigInt(imagesEntry?.usedBytes);
+  const videosBytes    = toNonNegativeBigInt(videosEntry?.usedBytes);
+  const audioBytes     = toNonNegativeBigInt(audioEntry?.usedBytes);
+  const docsBytes      = toNonNegativeBigInt(docsEntry?.usedBytes);
+  const knownFourBytes = imagesBytes + videosBytes + audioBytes + docsBytes;
+
+  // Fold `other_files` + `database_backups` (and any uncategorized scalar delta) into `Other`
+  // so the 5 rows always sum cleanly to `totalUsedBytes`.
+  const combinedOther =
+    toNonNegativeBigInt(otherFiles?.usedBytes) + toNonNegativeBigInt(backups?.usedBytes);
+  const minOtherFromTotal = totalUsedBytes > knownFourBytes ? totalUsedBytes - knownFourBytes : 0n;
+  const otherBytes        = combinedOther > minOtherFromTotal ? combinedOther : minOtherFromTotal;
+  const otherCount        = (otherFiles?.fileCount ?? 0) + (backups?.fileCount ?? 0);
+
+  const rawByWidgetKey: Record<TenantWidgetCategoryKey, { fileCount: number; usedBytes: bigint }> = {
+    images:    { fileCount: imagesEntry?.fileCount ?? 0, usedBytes: imagesBytes },
+    videos:    { fileCount: videosEntry?.fileCount ?? 0, usedBytes: videosBytes },
+    audio:     { fileCount: audioEntry?.fileCount ?? 0, usedBytes: audioBytes },
+    documents: { fileCount: docsEntry?.fileCount ?? 0, usedBytes: docsBytes },
+    other:     { fileCount: otherCount, usedBytes: otherBytes },
+  };
+
+  // Step 3: compute share of used storage and share of allocated storage using exact BigInt math.
+  return TENANT_WIDGET_CATEGORIES.map((meta) => {
+    const metrics = rawByWidgetKey[meta.key];
+    return {
+      key: meta.key,
+      label: meta.label,
+      formats: meta.formats,
+      description: meta.description,
+      colorVar: meta.colorVar,
+      fileCount: metrics.fileCount,
+      usedBytes: metrics.usedBytes.toString(),
+      percentageOfUsed:
+        totalUsedBytes > 0n
+          ? computeStoragePercentage(metrics.usedBytes, totalUsedBytes) ?? 0
+          : 0,
+      percentageOfAllocated: computeStoragePercentage(metrics.usedBytes, allocatedBytes),
+    };
+  });
+}

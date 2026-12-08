@@ -151,6 +151,14 @@
   uploaded-vs-backup allocation bars, category-wise breakdown (`Videos`, `Audio`,
   `Images`, `Documents`, `Other Files`, `Database Backup Files`), clickable
   `CountDetails` popups (`listTenantStorageObjectsAction`), and manual `Reconcile storage`.
+- **Tenant Dashboard (`/tenant/dashboard`):** When the signed-in tenant staff
+  member holds `tenant.subscription.view`, a Bento-grid `Tenant storage allocation`
+  widget displays their isolated bucket/unified allocation (`Allocated`, `Used`,
+  `Available` + `%` left), multi-segment progress bar, theme-aware isometric
+  illustration, and 5-category breakdown (`Images`, `Videos`, `Audio`, `Documents`,
+  and `Other` combining `other_files` + `database_backups`), with `CountDetails`
+  popups backed by `loadTenantStorageObjectsAction` (strictly scoped to
+  `auth.area.tenant.id`).
 - The AIStor Console (built into the server) remains published on
   `127.0.0.1:${AISTOR_CONSOLE_PORT:-9001}`.
 
@@ -288,6 +296,8 @@
 
 ## Change History
 
+- 2026-12-08: Added Tenant Dashboard `Tenant storage allocation` Bento widget
+  and tenant-scoped `loadTenantStorageObjectsAction` (`tenant.subscription.view`).
 - 2026-12-03: Phase 3 Tenant Storage Usage & Analytics (`tenant_storage_objects`,
   `tenant_storage_category_usage`, `tenant_storage_reservations`, centralized
   `src/lib/storage/tracking.ts`), MinIO AIStor profile image migration, submitted
