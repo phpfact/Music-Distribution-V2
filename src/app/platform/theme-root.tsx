@@ -67,10 +67,11 @@ export function ThemeRoot({ initialState, children }: { initialState: Appearance
   const stateRef       = useRef(state);
   const router         = useRouter();
   const pathname       = usePathname();
-  // The Platform Login Screen always uses the Natural Black dark base while
-  // dynamically honoring the global Accent Color from the database.
-  const isLoginScreen  = pathname === "/platform/login" || pathname.startsWith("/platform/login/");
-  const effectiveTheme = isLoginScreen ? "dark" : state.appearance.theme;
+  // The Platform Login Page always uses Light Mode (white canvas) with an
+  // isolated dark login form container; 2FA keeps its existing dark theme.
+  const isLoginPage     = pathname === "/platform/login";
+  const isTwoFactorPage = pathname.startsWith("/platform/login/");
+  const effectiveTheme  = isLoginPage ? "light" : isTwoFactorPage ? "dark" : state.appearance.theme;
 
   // A cookie-changing Server Action rerenders this layout. Reset during render
   // so an account switch never paints the preceding account's preference.

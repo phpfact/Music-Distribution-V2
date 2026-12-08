@@ -203,14 +203,14 @@ export function LoginForm({
   }
 
   return (
-    <form action={formAction} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+    <form action={formAction} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
       <AuthSecurityAlert
         error={state.formError}
         remainingAttempts={effectiveAttemptsLeft}
         blockedUntilMs={effectiveBlockedUntilMs}
       />
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         <Label htmlFor={usernameId} className="text-sm font-medium text-fg">
           Email Address or Username <span aria-hidden="true" className="text-destructive">*</span>
         </Label>
@@ -228,6 +228,7 @@ export function LoginForm({
           hasError={Boolean(usernameError)}
           aria-describedby={usernameError ? usernameErrorId : undefined}
           placeholder="Enter your email or username"
+          className="h-12 rounded-lg px-3.5 text-base md:text-base"
           onBlur={(event) => validateOnBlur("username", event.currentTarget)}
           onChange={(event) => validateWhileTyping("username", event.currentTarget.value)}
         />
@@ -238,7 +239,7 @@ export function LoginForm({
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         <Label htmlFor={passwordId} className="text-sm font-medium text-fg">
           Password <span aria-hidden="true" className="text-destructive">*</span>
         </Label>
@@ -254,6 +255,7 @@ export function LoginForm({
           aria-describedby={passwordError ? passwordErrorId : undefined}
           hasError={Boolean(passwordError)}
           placeholder="Enter your password"
+          className="h-12 rounded-lg px-3.5 text-base md:text-base"
           onBlur={(event) => validateOnBlur("password", event.currentTarget)}
           onChange={(event) => validateWhileTyping("password", event.currentTarget.value)}
         />
@@ -267,6 +269,7 @@ export function LoginForm({
       <CaptchaField
         ref={captchaRef}
         scope="platform"
+        layout="inline"
         challenge={captcha}
         onChallengeChange={setCaptcha}
         error={captchaError}
@@ -281,10 +284,10 @@ export function LoginForm({
       <Button
         type="submit"
         disabled={pending || isBlocked}
-        className="mt-2 h-10 w-full font-medium"
+        className="mt-1 h-12 w-full cursor-pointer rounded-lg bg-[#9be22d] text-base font-semibold text-[#09090b] hover:bg-[#a8ea42] active:scale-[0.99] active:bg-[#8bd120] motion-reduce:active:scale-100"
       >
         {pending ? <Spinner /> : null}
-        {pending ? "Signing in…" : "Sign in"}
+        {pending ? "Signing in…" : "Sign In"}
       </Button>
     </form>
   );

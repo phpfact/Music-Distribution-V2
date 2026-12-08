@@ -9,7 +9,6 @@ import {
   CAPTCHA_DIGIT_CHARS,
   CAPTCHA_GLYPH_PATHS,
   CAPTCHA_LOWER_CHARS,
-  CAPTCHA_UPPER_CHARS,
 } from "./captcha-glyphs";
 
 export type AuthScope = "platform" | "tenant";
@@ -33,7 +32,7 @@ const REFRESH_LIMIT_WINDOW  = 60;
 const REFRESH_LIMIT_MAX     = 30;
 const HKDF_SALT             = "md-auth-captcha";
 const HKDF_INFO             = "captcha-hmac-v1";
-const DISALLOWED_CHARS_RE   = /[0OiLJ]/;
+const ALLOWED_CODE_RE       = /^[acefjkpqrstvwxyz23456789]{6}$/;
 
 // Atomic single-use check-and-consume Lua script: reads stored JSON, verifies binding & deletes in one step.
 const CONSUME_CAPTCHA_LUA = `
@@ -167,17 +166,16 @@ function pickRandomChar(charset: string): string {
 }
 
 /**
- * Description: Generate a 6-character mixed-case alphanumeric CAPTCHA code excluding 0, O, i, L, J.
+ * Description: Generate a 6-character CAPTCHA code strictly from the allowed lowercase letters and digits.
  * Input: None.
- * Output: 6-character code containing at least one uppercase letter, lowercase letter, and digit.
+ * Output: 6-character code containing at least one allowed lowercase letter and one allowed digit.
  * Use case: createCaptchaChallenge and unit verification of allowed alphabet.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-02
- * Last modified: 2026-12-02
+ * Last modified: 2026-12-08
  */
 export function generateCaptchaCode(): string {
   const chars = [
-    pickRandomChar(CAPTCHA_UPPER_CHARS),
     pickRandomChar(CAPTCHA_LOWER_CHARS),
     pickRandomChar(CAPTCHA_DIGIT_CHARS),
   ];
@@ -186,7 +184,7 @@ export function generateCaptchaCode(): string {
     chars.push(pickRandomChar(CAPTCHA_ALLOWED_CHARS));
   }
 
-  // CSPRNG Fisher-Yates shuffle so uppercase/lowercase/digit positions are unpredictable.
+  // CSPRNG Fisher-Yates shuffle so letter/digit positions are unpredictable.
   for (let i = chars.length - 1; i > 0; i--) {
     const j   = randomInt(0, i + 1);
     const tmp = chars[i]!;
@@ -195,8 +193,8 @@ export function generateCaptchaCode(): string {
   }
 
   const code = chars.join("");
-  if (DISALLOWED_CHARS_RE.test(code)) {
-    throw new Error("Generated CAPTCHA violated excluded character policy");
+  if (!ALLOWED_CODE_RE.test(code)) {
+    throw new Error("Generated CAPTCHA violated allowed character policy");
   }
   return code;
 }

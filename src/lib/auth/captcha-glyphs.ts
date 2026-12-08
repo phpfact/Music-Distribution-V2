@@ -5,14 +5,13 @@
  *
  * ViewBox coordinate box per character: x = [0..24], y = [0..34].
  * Cap height sits at y = [4..26], lowercase x-height at y = [12..26], descenders to y = 32.
- * Ambiguous characters `0`, `O`, `i`, `L`, `J` are strictly omitted from all sets.
+ * Allowed characters strictly limited to: a,c,e,f,j,k,p,q,r,s,t,v,w,x,y,z and 2..9.
  */
 
-export const CAPTCHA_UPPER_CHARS  = "ABCDEFGHIKMNPQRSTUVWXYZ" as const;
-export const CAPTCHA_LOWER_CHARS  = "abcdefghjklmnopqrstuvwxyz" as const;
-export const CAPTCHA_DIGIT_CHARS  = "123456789" as const;
+export const CAPTCHA_LOWER_CHARS  = "acefjkpqrstvwxyz" as const;
+export const CAPTCHA_DIGIT_CHARS  = "23456789" as const;
 export const CAPTCHA_ALLOWED_CHARS =
-  `${CAPTCHA_UPPER_CHARS}${CAPTCHA_LOWER_CHARS}${CAPTCHA_DIGIT_CHARS}` as const;
+  `${CAPTCHA_LOWER_CHARS}${CAPTCHA_DIGIT_CHARS}` as const;
 
 export const CAPTCHA_GLYPH_PATHS: Record<string, string> = {
   // Uppercase (J, L, O strictly excluded)

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { WelcomePage } from "@/components/workspace/welcome-page";
 import { WorkspaceThemeRoot } from "@/components/workspace/theme-root";
@@ -90,7 +91,14 @@ function PlatformHome() {
           </p>
         </CardHeader>
 
-        <CardContent>
+        <CardContent className="flex flex-col gap-3">
+          <Button asChild className="h-auto w-full flex-col items-start justify-between gap-2 py-3 text-left whitespace-normal sm:flex-row sm:items-center">
+            <Link href="/platform/login">
+              <span className="font-medium">Platform Owner Login</span>
+              <code className="text-sm break-all text-primary-foreground/85">/platform/login</code>
+            </Link>
+          </Button>
+
           <ul className="flex flex-col gap-2">
             {healthLinks.map((link) => (
               <li key={link.href}>

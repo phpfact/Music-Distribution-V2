@@ -1,49 +1,82 @@
+import Image from "next/image";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { CSSProperties } from "react";
 import type { CaptchaChallengeData } from "@/components/auth/captcha-field";
 import { CAPTCHA_BIND_COOKIE } from "@/app/api/auth/captcha/route";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { createCaptchaChallenge } from "@/lib/auth/captcha";
 import { getIpBlockStatus } from "@/lib/auth/ip-blocker";
 import { getPlatformSession } from "@/lib/platform-auth/dal";
 import { PASSWORD_MAX_LENGTH } from "@/lib/platform-auth/password";
 import { clientIpFromForwardedFor } from "@/lib/platform-auth/rate-limit";
 import { USERNAME_MAX_LENGTH } from "@/lib/platform-auth/username";
-import { Icon } from "../(console)/_components/icons";
 import { LoginForm } from "./login-form";
 
 export const dynamic = "force-dynamic";
 
-const CAPABILITIES = [
-  {
-    icon: "building-2",
-    title: "Tenant lifecycle",
-    detail: "Provisioning, status governance, and operational oversight.",
-  },
-  {
-    icon: "database",
-    title: "Isolated infrastructure",
-    detail: "Dedicated databases, storage buckets, and schema health checks.",
-  },
-  {
-    icon: "shield-check",
-    title: "Role-based security",
-    detail: "Granular platform owner roles, permissions, and audit trails.",
-  },
-] as const;
+const LOGIN_CARD_STYLE = {
+  "--canvas": "#09090b",
+  "--surface": "#101110",
+  "--surface-2": "#1c1d1c",
+  "--surface-elevated": "#181918",
+  "--surface-input": "#232523",
+  "--surface-hover": "#2c2e2c",
+  "--line": "#242624",
+  "--line-strong": "#3a3d3a",
+  "--fg": "#ffffff",
+  "--fg-muted": "#a1a1aa",
+  "--fg-subtle": "#8b8f8c",
+  "--accent-dark": "#9be22d",
+} as CSSProperties;
+
+/**
+ * Description: Render the brand waveform mark and uppercase wordmark for light or dark surfaces.
+ * Input: Surface text contrast tone ("dark-text" on white, "light-text" inside the dark login card).
+ * Output: Accessible inline logo lockup matching the reference layout.
+ * Use case: Left illustration header and right login card header on /platform/login.
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-08
+ * Last modified: 2026-12-08
+ */
+function BrandLogo({ tone }: { tone: "dark-text" | "light-text" }) {
+  return (
+    <div className="inline-flex items-center gap-2.5">
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#9be22d] text-[#09090b]"
+      >
+        <svg viewBox="0 0 24 24" fill="currentColor" className="size-4.5" aria-hidden="true">
+          <rect x="3" y="10" width="2.2" height="4" rx="1.1" />
+          <rect x="7" y="6.5" width="2.2" height="11" rx="1.1" />
+          <rect x="11" y="4" width="2.2" height="16" rx="1.1" />
+          <rect x="15" y="7.5" width="2.2" height="9" rx="1.1" />
+          <rect x="19" y="10" width="2.2" height="4" rx="1.1" />
+        </svg>
+      </span>
+      <span
+        className={
+          tone === "light-text"
+            ? "text-sm font-bold tracking-[0.06em] text-white uppercase"
+            : "text-sm font-bold tracking-[0.06em] text-zinc-950 uppercase"
+        }
+      >
+        Music Distribution
+      </span>
+    </div>
+  );
+}
 
 /**
  * Description: Render the platform sign-in page.
  * Input: None (the request session is resolved on the server).
  * Output: A redirect to the dashboard for a signed-in owner; otherwise the
- *   responsive sign-in page (minimal natural black brand panel on large
- *   screens, refined form card) with the server-owned field length limits
- *   passed to the form.
+ *   light-mode split-screen sign-in page with centered brand/illustration on
+ *   white and an isolated dark form card on the right.
  * Use case: /platform/login.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-14
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-08
  */
 export default async function PlatformLoginPage() {
   if (await getPlatformSession()) redirect("/platform/dashboard");
@@ -77,68 +110,47 @@ export default async function PlatformLoginPage() {
   }
 
   return (
-    <main className="grid min-h-dvh bg-canvas text-fg lg:grid-cols-2">
-      <section className="hidden flex-col justify-between border-r border-border bg-sidebar px-10 py-10 lg:flex xl:px-14">
-        <div className="flex items-center gap-2.5">
-          <Icon name="disc-3" className="size-5 shrink-0 text-primary" />
-          <div className="flex items-baseline gap-2">
-            <span className="text-sm font-semibold tracking-tight text-fg">Music Distribution</span>
-            <span className="text-xs text-fg-subtle">Platform Console</span>
+    <main className="min-h-dvh w-full overflow-x-clip bg-white text-zinc-950">
+      <div className="mx-auto grid min-h-dvh w-full max-w-[1280px] grid-cols-1 content-center items-center gap-5 px-3.5 py-5 sm:gap-6 sm:px-6 sm:py-6 md:grid-cols-[minmax(0,1fr)_416px] md:gap-7 md:px-8 lg:grid-cols-[minmax(0,1fr)_476px] lg:gap-10 lg:px-10 xl:gap-14">
+        {/* Left Side: White background with centered brand lockup, tagline, and illustration */}
+        <section className="flex min-w-0 flex-col items-center justify-center bg-white">
+          <BrandLogo tone="dark-text" />
+
+          <p className="mt-2.5 max-w-md text-center text-sm font-semibold tracking-tight text-zinc-900 sm:mt-3 sm:text-base lg:max-w-lg lg:text-[19px]">
+            Streamline your audio production &amp; distribution workflow.
+          </p>
+
+          <div className="mt-3 w-full max-w-[230px] sm:mt-4 sm:max-w-[300px] md:max-w-[380px] lg:mt-5 lg:max-w-[580px] xl:max-w-[650px] 2xl:max-w-[680px]">
+            <Image
+              src="/images/platform-login-illustration.jpg"
+              alt="Music distribution platform architecture connecting studio creation, cloud infrastructure, analytics, and streaming delivery"
+              width={1024}
+              height={768}
+              priority
+              sizes="(min-width: 1536px) 680px, (min-width: 1280px) 650px, (min-width: 1024px) 580px, (min-width: 768px) 380px, (min-width: 640px) 300px, 230px"
+              className="mx-auto block aspect-[4/3] h-auto max-h-[34dvh] w-full object-contain select-none md:max-h-[58dvh] lg:max-h-[72dvh]"
+            />
           </div>
-        </div>
+        </section>
 
-        <div className="mx-auto my-auto w-full max-w-md space-y-8 py-12">
-          <div className="space-y-3">
-            <p className="text-xs font-medium tracking-wider text-primary uppercase">
-              Control plane
-            </p>
-            <h2 className="text-2xl font-semibold tracking-tight text-fg xl:text-3xl">
-              Unified administration for every tenant workspace.
-            </h2>
-            <p className="text-sm leading-6 text-fg-muted">
-              Manage tenant accounts, databases, domains, and access controls from a focused enterprise console.
-            </p>
-          </div>
-
-          <ul className="divide-y divide-border border-y border-border">
-            {CAPABILITIES.map((item) => (
-              <li key={item.title} className="flex items-start gap-3 py-3.5">
-                <Icon name={item.icon} className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-fg">{item.title}</p>
-                  <p className="mt-0.5 text-xs leading-5 text-fg-muted">{item.detail}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <p className="text-xs text-fg-subtle">
-          Control plane access · Protected session authentication
-        </p>
-      </section>
-
-      <section className="flex min-w-0 flex-col justify-between px-4 py-8 sm:px-8 lg:px-12">
-        <div className="flex items-center gap-2 lg:hidden">
-          <Icon name="disc-3" className="size-5 shrink-0 text-primary" />
-          <span className="text-sm font-semibold tracking-tight text-fg">Music Distribution</span>
-          <span className="text-xs text-fg-subtle">· Platform</span>
-        </div>
-
-        <div className="mx-auto my-auto w-full max-w-[400px] py-10">
-          <Card className="gap-0 overflow-hidden py-0">
-            <CardHeader className="space-y-1.5 px-6 pt-6 pb-5">
-              <p className="text-xs font-medium text-fg-muted">Platform owner</p>
-              <CardTitle>
-                <h1 className="text-xl font-semibold tracking-tight text-fg sm:text-2xl">Sign in</h1>
-              </CardTitle>
-              <CardDescription className="text-sm text-fg-muted">
-                Enter your account credentials to continue to your workspace.
+        {/* Right Side: White outer column centering the isolated dark login card */}
+        <section className="flex min-w-0 items-center justify-center bg-white">
+          <Card
+            style={LOGIN_CARD_STYLE}
+            className="dark platform-theme w-full max-w-[476px] gap-0 overflow-hidden rounded-2xl border-border bg-card p-5 text-card-foreground shadow-[0_20px_48px_-16px_rgba(0,0,0,0.22)] sm:p-6 lg:p-7"
+          >
+            <CardHeader className="flex flex-col gap-0 p-0">
+              <BrandLogo tone="light-text" />
+              <h1 className="mt-4 text-xl font-bold tracking-tight text-white sm:mt-5 sm:text-2xl">
+                Welcome Back
+              </h1>
+              <CardDescription className="mt-1 text-sm text-fg-muted">
+                Enter your credentials to access your workspace
               </CardDescription>
             </CardHeader>
 
             {/* Password limits stay server-side: their source loads the native hashing library. */}
-            <CardContent className="px-6 pb-6">
+            <CardContent className="mt-5 p-0">
               <LoginForm
                 usernameMaxLength={USERNAME_MAX_LENGTH}
                 passwordMaxLength={PASSWORD_MAX_LENGTH}
@@ -146,21 +158,9 @@ export default async function PlatformLoginPage() {
                 initialBlockState={initialBlock}
               />
             </CardContent>
-
-            <Separator />
-
-            <CardFooter className="justify-center bg-surface-2/40 px-6 py-3.5">
-              <p className="text-center text-xs text-fg-subtle">
-                Access is limited to authorized platform owners.
-              </p>
-            </CardFooter>
           </Card>
-        </div>
-
-        <p className="text-center text-xs text-fg-subtle">
-          Music Distribution · Platform administration
-        </p>
-      </section>
+        </section>
+      </div>
     </main>
   );
 }

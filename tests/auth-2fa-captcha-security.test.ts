@@ -220,21 +220,19 @@ afterAll(async () => {
 // 1. Backend CAPTCHA generation, vector glyphs & Redis security
 
 describe("backend image CAPTCHA", () => {
-  it("mixes upper, lower and digits while strictly excluding 0, O, i, L and J across 1,500 codes", () => {
-    let sawUpper = false;
+  it("generates 6-character codes strictly from the allowed lowercase and digit charset across 1,500 codes", () => {
     let sawLower = false;
     let sawDigit = false;
 
     for (let i = 0; i < 1500; i += 1) {
       const code = generateCaptchaCode();
       expect(code).toHaveLength(6);
-      expect(code).not.toMatch(/[0OiLJ]/);
-      if (/[A-Z]/.test(code)) sawUpper = true;
-      if (/[a-z]/.test(code)) sawLower = true;
-      if (/[1-9]/.test(code)) sawDigit = true;
+      expect(code).toMatch(/^[acefjkpqrstvwxyz23456789]{6}$/);
+      if (/[acefjkpqrstvwxyz]/.test(code)) sawLower = true;
+      if (/[23456789]/.test(code)) sawDigit = true;
     }
 
-    expect(sawUpper && sawLower && sawDigit).toBe(true);
+    expect(sawLower && sawDigit).toBe(true);
   });
 
   it("renders randomized vector <path> SVG & PNG buffers with zero fontconfig <text> reliance", async () => {

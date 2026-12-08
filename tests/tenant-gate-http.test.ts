@@ -64,11 +64,12 @@ describe("/ by host", () => {
     expect(response.status).toBe(404);
   });
 
-  it("is the unchanged start page on the platform host", async () => {
+  it("is the start page with health and platform login links on the platform host", async () => {
     const response = await get("/", `127.0.0.1${port}`);
     expect(response.status).toBe(200);
     expect(response.body).toContain("Music Distribution");
     expect(response.body).toContain("The application is up.");
     expect(response.body).toContain("/api/health/ready");
+    expect(response.body).toContain("/platform/login");
   });
 });
