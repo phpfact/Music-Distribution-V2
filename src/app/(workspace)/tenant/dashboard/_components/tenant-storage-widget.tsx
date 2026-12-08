@@ -348,11 +348,11 @@ export function TenantStorageWidget({
     .filter((segment) => segment.widthPct > 0);
 
   return (
-    <Card className="@container/storage flex h-full flex-col justify-between bg-gradient-to-t from-primary/5 to-card shadow-xs dark:bg-card">
+    <Card className="@container/storage flex h-full flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="border-b border-border/60 pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-2 text-info">
-            <Database className="size-5" aria-hidden="true" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-muted/40 text-foreground">
+            <Database className="size-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <CardTitle>
