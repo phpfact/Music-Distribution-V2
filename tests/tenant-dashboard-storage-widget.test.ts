@@ -371,7 +371,7 @@ describe("Tenant Dashboard Storage Analytics integration & isolation", () => {
     const allowedHtml = renderToStaticMarkup(await TenantDashboardPage());
     expect(allowedHtml).toContain("Tenant storage allocation");
     expect(allowedHtml).toContain("Allocated: 20 GB");
-    expect(allowedHtml).toContain("@5xl/main:grid-cols-12");
+    expect(allowedHtml).toContain("@4xl/main:grid-cols-12");
     expect(allowedHtml).toContain("Images");
     expect(allowedHtml).toContain("Videos");
     expect(allowedHtml).toContain("Audio");

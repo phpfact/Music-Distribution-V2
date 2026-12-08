@@ -42,23 +42,20 @@ export const metadata: Metadata = { title: "Dashboard" };
 /** The page's sections (secondary-menu targets), in page order. */
 const SECTIONS = {
   overview:  { id: "dashboard-overview", label: "Overview" },
-  analytics: { id: "dashboard-analytics", label: "Analytics" },
   storage:   { id: "dashboard-storage", label: "Storage" },
   activity:  { id: "dashboard-recent-activity", label: "Recent activity" },
   workspace: { id: "dashboard-workspace-records", label: "Workspace records" },
 } as const;
 
 /**
- * Description: Render the redesigned Tenant Panel Dashboard in a responsive,
- *   multi-proportion SaaS Bento Grid layout.
+ * Description: Render the redesigned Tenant Panel Dashboard in a fully responsive,
+ *   multi-proportion SaaS Bento Grid layout across mobile, tablet, laptop, and desktop.
  * Input: None (tenant from Host header, user and privileges from tenant session).
- * Output: Welcome heading; role notice if inactive; top Overview Bento KPI strip;
- *   Analytics Bento tier (User Analytics Donut + 7-day Activity Line chart);
- *   Storage Bento tier (live isolated MinIO bucket allocation when permitted +
- *   Storage Usage Area chart + Monthly Activity Bar chart); Operations Bento tier
- *   (responsive Recent Activity table + Domain & Storage Health + Recent Notifications);
- *   and permission-gated live workspace records (`Pending approvals`, `Active customers`,
- *   `Recent registrations`).
+ * Output: Welcome heading; role notice if inactive; primary 4/8 Bento composition
+ *   (Quick Actions, User Analytics Donut, Domain & Storage Health, 3 KPI cards,
+ *   7-day Activity Line chart, Storage Area chart, Monthly Activity Bar chart);
+ *   live isolated MinIO bucket allocation when permitted; Recent Notifications;
+ *   responsive Recent Activity table; and permission-gated live workspace records.
  * Use case: /tenant/dashboard — the landing page after a tenant staff sign-in.
  * Author: Mr. Sachin Sharma
  * Created: 2026-10-16
@@ -85,13 +82,12 @@ export default async function TenantDashboardPage() {
     canSeeStorage ? hasTenantReadyStorageBucket(area.tenant.id) : Promise.resolve(false),
   ]);
 
-  const showStorageWidget   = canSeeStorage && storageAnalytics !== null;
-  const showWorkspaceRow    = canSeeRegistrations || canSeeCustomers;
+  const showStorageWidget = canSeeStorage && storageAnalytics !== null;
+  const showWorkspaceRow  = canSeeRegistrations || canSeeCustomers;
 
   // Step 4: build secondary menu items matching the rendered page sections in DOM order.
   const menuItems: SecondaryMenuItem[] = [
     SECTIONS.overview,
-    SECTIONS.analytics,
     SECTIONS.storage,
     SECTIONS.activity,
   ];
@@ -111,113 +107,120 @@ export default async function TenantDashboardPage() {
         </div>
       ) : null}
 
-      <div className="px-4 lg:px-6">
+      <div className="min-w-0 px-4 lg:px-6">
         <SectionedLayout
           items={menuItems}
           variant="top"
-          contentClassName="grid grid-cols-1 gap-4 md:gap-5 @5xl/main:grid-cols-12"
+          contentClassName="flex min-w-0 flex-col gap-4 md:gap-5"
         >
-          {/* Tier 1: Overview Bento Strip (Quick Actions + Varied KPI Tiles) */}
+          {/* Tier 1: Primary 4/8 SaaS Bento Grid Composition */}
           <section
             id={SECTIONS.overview.id}
-            aria-label="Overview"
-            className="@5xl/main:col-span-12"
+            aria-label="Overview and core analytics"
+            className="min-w-0"
           >
-            <div className="grid grid-cols-1 gap-4 md:gap-5 @xl/main:grid-cols-6 @5xl/main:grid-cols-12">
-              <div className="@xl/main:col-span-3 @5xl/main:col-span-4">
-                <QuickActionsBentoCard
-                  perms={{
-                    canViewUsers,
-                    canViewRoles,
-                    canViewSubscription: canSeeStorage,
-                    canViewSupport,
-                  }}
-                />
+            <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-5 @4xl/main:grid-cols-12 @4xl/main:items-stretch">
+              {/* Left 4/12 Bento Stack (adapts to 2-col grid on tablet) */}
+              <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-5 @lg/main:grid-cols-2 @4xl/main:col-span-4 @4xl/main:flex @4xl/main:flex-col">
+                <div className="min-w-0">
+                  <QuickActionsBentoCard
+                    perms={{
+                      canViewUsers,
+                      canViewRoles,
+                      canViewSubscription: canSeeStorage,
+                      canViewSupport,
+                    }}
+                  />
+                </div>
+                <div className="min-w-0 @4xl/main:flex-1">
+                  <UserAnalyticsCard />
+                </div>
+                <div className="min-w-0 @lg/main:col-span-2 @4xl/main:col-span-1">
+                  <DomainStorageHealthCard />
+                </div>
               </div>
-              <div className="@xl/main:col-span-3 @5xl/main:col-span-3">
-                <UsersKpiBentoCard />
-              </div>
-              <div className="@xl/main:col-span-3 @5xl/main:col-span-2">
-                <DomainsNotificationsKpiBentoCard />
-              </div>
-              <div className="@xl/main:col-span-3 @5xl/main:col-span-3">
-                <StorageSummaryKpiBentoCard analytics={storageAnalytics} />
+
+              {/* Right 8/12 Bento Area: 3 KPI Tiles -> Hero Line Chart -> Area + Bar Pair */}
+              <div className="flex min-w-0 flex-col gap-4 md:gap-5 @4xl/main:col-span-8">
+                <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-5 @md/main:grid-cols-2 @xl/main:grid-cols-3">
+                  <div className="min-w-0">
+                    <UsersKpiBentoCard />
+                  </div>
+                  <div className="min-w-0">
+                    <DomainsNotificationsKpiBentoCard />
+                  </div>
+                  <div className="min-w-0 @md/main:col-span-2 @xl/main:col-span-1">
+                    <StorageSummaryKpiBentoCard analytics={storageAnalytics} />
+                  </div>
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <PlatformActivityCard headingId={`${SECTIONS.overview.id}-activity-title`} />
+                </div>
+
+                <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-5 @lg/main:grid-cols-2">
+                  <div className="min-w-0">
+                    <StorageTrendCard />
+                  </div>
+                  <div className="min-w-0">
+                    <MonthlyActivityCard />
+                  </div>
+                </div>
               </div>
             </div>
           </section>
 
-          {/* Tier 2: Featured Analytics Bento (User Donut 5 cols + Activity Line Chart 7 cols) */}
-          <section
-            id={SECTIONS.analytics.id}
-            aria-labelledby={`${SECTIONS.analytics.id}-title`}
-            className="@5xl/main:col-span-12"
-          >
-            <div className="grid grid-cols-1 gap-4 md:gap-5 @xl/main:grid-cols-6 @5xl/main:grid-cols-12">
-              <div className="@xl/main:col-span-6 @5xl/main:col-span-5">
-                <UserAnalyticsCard />
-              </div>
-              <div className="@xl/main:col-span-6 @5xl/main:col-span-7">
-                <PlatformActivityCard headingId={`${SECTIONS.analytics.id}-title`} />
-              </div>
-            </div>
-          </section>
-
-          {/* Tier 3: Storage Analytics & Monthly Activity Bento */}
+          {/* Tier 2: Isolated Storage Allocation (live when permitted) & Notifications/Activity */}
           <section
             id={SECTIONS.storage.id}
             aria-labelledby={showStorageWidget ? `${SECTIONS.storage.id}-title` : undefined}
-            aria-label={showStorageWidget ? undefined : "Storage and monthly activity"}
-            className="@5xl/main:col-span-12"
+            aria-label={showStorageWidget ? undefined : "Workspace storage and notifications"}
+            className="min-w-0"
           >
             {showStorageWidget ? (
-              <div className="grid grid-cols-1 gap-4 md:gap-5 @5xl/main:grid-cols-12 @5xl/main:items-stretch">
-                <div className="@5xl/main:col-span-7">
+              <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-5 @4xl/main:grid-cols-12 @4xl/main:items-stretch">
+                <div className="min-w-0 @4xl/main:col-span-7">
                   <TenantStorageWidget
                     analytics={storageAnalytics}
                     hasReadyBucket={hasReadyBucket}
                     headingId={`${SECTIONS.storage.id}-title`}
                   />
                 </div>
-                <div className="flex flex-col gap-4 md:gap-5 @5xl/main:col-span-5">
-                  <StorageTrendCard />
-                  <MonthlyActivityCard />
+                <div className="min-w-0 @4xl/main:col-span-5">
+                  <RecentNotificationsCard />
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:gap-5 @xl/main:grid-cols-6 @5xl/main:grid-cols-12">
-                <div className="@xl/main:col-span-3 @5xl/main:col-span-6">
-                  <StorageTrendCard />
+              <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-5 @4xl/main:grid-cols-12 @4xl/main:items-stretch">
+                <div className="min-w-0 @4xl/main:col-span-7">
+                  <RecentActivityTableCard headingId={`${SECTIONS.activity.id}-title`} />
                 </div>
-                <div className="@xl/main:col-span-3 @5xl/main:col-span-6">
-                  <MonthlyActivityCard />
+                <div className="min-w-0 @4xl/main:col-span-5">
+                  <RecentNotificationsCard />
                 </div>
               </div>
             )}
           </section>
 
-          {/* Tier 4: Operations Bento (Recent Activity Table 7 cols + Health & Notifications 5 cols) */}
-          <section
-            id={SECTIONS.activity.id}
-            aria-labelledby={`${SECTIONS.activity.id}-title`}
-            className="@5xl/main:col-span-12"
-          >
-            <div className="grid grid-cols-1 gap-4 md:gap-5 @5xl/main:grid-cols-12 @5xl/main:items-stretch">
-              <div className="@5xl/main:col-span-7">
-                <RecentActivityTableCard headingId={`${SECTIONS.activity.id}-title`} />
-              </div>
-              <div className="flex flex-col gap-4 md:gap-5 @5xl/main:col-span-5">
-                <DomainStorageHealthCard />
-                <RecentNotificationsCard />
-              </div>
-            </div>
-          </section>
+          {/* Tier 3: Recent Activity Table (full-width Bento card when Storage Widget occupies Tier 2) */}
+          {showStorageWidget ? (
+            <section
+              id={SECTIONS.activity.id}
+              aria-labelledby={`${SECTIONS.activity.id}-title`}
+              className="min-w-0"
+            >
+              <RecentActivityTableCard headingId={`${SECTIONS.activity.id}-title`} />
+            </section>
+          ) : (
+            <div id={SECTIONS.activity.id} className="sr-only" aria-hidden="true" />
+          )}
 
-          {/* Tier 5: Live Permission-Gated Workspace Records (Preserved Existing Functionality) */}
+          {/* Tier 4: Live Permission-Gated Workspace Records (Preserved Existing Functionality) */}
           {showWorkspaceRow ? (
             <section
               id={SECTIONS.workspace.id}
               aria-label="Workspace records"
-              className="@5xl/main:col-span-12"
+              className="min-w-0"
             >
               <LiveWorkspaceRecordsSection
                 summary={summary}
@@ -238,7 +241,7 @@ export default async function TenantDashboardPage() {
  *   `Active customers`, and `Recent registrations`) inside a balanced Bento row.
  * Input: Registration summary, customer summary, recent registrations rows, and permission flag.
  * Output: Permission-filtered live cards and table with CountDetails popups.
- * Use case: TenantDashboardPage Tier 5.
+ * Use case: TenantDashboardPage Tier 4.
  * Author: Mr. Sachin Sharma
  * Created: 2026-12-08
  * Last modified: 2026-12-08
@@ -256,7 +259,7 @@ function LiveWorkspaceRecordsSection({
 }) {
   if (!canSeeRegistrations && customers) {
     return (
-      <div className="*:data-[slot=card]:rounded-2xl *:data-[slot=card]:border-border/80 *:data-[slot=card]:bg-card *:data-[slot=card]:shadow-xs">
+      <div className="min-w-0 *:data-[slot=card]:rounded-2xl *:data-[slot=card]:border-border/80 *:data-[slot=card]:bg-card *:data-[slot=card]:shadow-xs">
         <SectionCard
           label="Active customers"
           value={<ActiveCustomersFigure customers={customers} />}
@@ -268,8 +271,8 @@ function LiveWorkspaceRecordsSection({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:gap-5 @5xl/main:grid-cols-12 @5xl/main:items-stretch">
-      <div className="flex flex-col gap-4 md:gap-5 *:data-[slot=card]:flex-1 *:data-[slot=card]:justify-between *:data-[slot=card]:rounded-2xl *:data-[slot=card]:border-border/80 *:data-[slot=card]:bg-card *:data-[slot=card]:shadow-xs @5xl/main:col-span-4">
+    <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-5 @4xl/main:grid-cols-12 @4xl/main:items-stretch">
+      <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-5 *:data-[slot=card]:h-full *:data-[slot=card]:justify-between *:data-[slot=card]:rounded-2xl *:data-[slot=card]:border-border/80 *:data-[slot=card]:bg-card *:data-[slot=card]:shadow-xs @lg/main:grid-cols-2 @4xl/main:col-span-4 @4xl/main:flex @4xl/main:flex-col">
         {summary ? (
           <SectionCard
             label="Pending approvals"
@@ -297,7 +300,7 @@ function LiveWorkspaceRecordsSection({
       </div>
 
       {canSeeRegistrations ? (
-        <div className="@5xl/main:col-span-8">
+        <div className="min-w-0 @4xl/main:col-span-8">
           <RecentRegistrations rows={recent} />
         </div>
       ) : null}
@@ -370,7 +373,7 @@ function ActiveCustomersFigure({ customers }: { customers: CustomerSummary }) {
  */
 function RecentRegistrations({ rows }: { rows: RegistrationRow[] }) {
   return (
-    <Card className="flex h-full flex-col rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader>
         <CardTitle>
           <h2 id={`${SECTIONS.workspace.id}-title`} className="text-base font-semibold tracking-tight">
@@ -387,7 +390,7 @@ function RecentRegistrations({ rows }: { rows: RegistrationRow[] }) {
           </Button>
         </CardAction>
       </CardHeader>
-      <CardContent>
+      <CardContent className="min-w-0">
         {rows.length === 0 ? (
           <EmptyState
             size="sm"
@@ -396,7 +399,7 @@ function RecentRegistrations({ rows }: { rows: RegistrationRow[] }) {
             description="When accounts sign up on your portal, they appear here."
           />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border/80">
+          <div className="w-full min-w-0 overflow-x-auto rounded-xl border border-border/80">
             <Table>
               <TableCaption className="sr-only">Recent registrations</TableCaption>
               <TableHeader>

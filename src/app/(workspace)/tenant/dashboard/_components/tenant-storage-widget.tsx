@@ -9,7 +9,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -348,9 +347,9 @@ export function TenantStorageWidget({
     .filter((segment) => segment.widthPct > 0);
 
   return (
-    <Card className="@container/storage flex h-full flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
-      <CardHeader className="border-b border-border/60 pb-4">
-        <div className="flex items-center gap-3">
+    <Card className="@container/storage flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 pb-4">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-muted/40 text-foreground">
             <Database className="size-4" aria-hidden="true" />
           </div>
@@ -365,12 +364,10 @@ export function TenantStorageWidget({
             </CardDescription>
           </div>
         </div>
-        <CardAction>
-          <Badge variant="outline" className="gap-1.5 px-2.5 py-1 text-xs font-medium">
-            <Clock className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            {allocatedPill}
-          </Badge>
-        </CardAction>
+        <Badge variant="outline" className="shrink-0 gap-1.5 px-2.5 py-1 text-xs font-medium">
+          <Clock className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          {allocatedPill}
+        </Badge>
       </CardHeader>
 
       <CardContent className="flex flex-1 flex-col gap-4 pt-4">

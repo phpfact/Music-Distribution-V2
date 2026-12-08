@@ -19,7 +19,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -90,19 +89,19 @@ export function QuickActionsBentoCard({ perms }: { perms: QuickActionPermissions
   const actions = candidates.slice(0, 4);
 
   return (
-    <Card className="flex h-full flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="@container/quick flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-3">
         <CardTitle className="text-sm font-semibold tracking-tight">Quick actions</CardTitle>
         <CardDescription className="text-xs">Jump straight to core workspace tools.</CardDescription>
       </CardHeader>
-      <CardContent className="grid grid-cols-2 gap-2.5">
+      <CardContent className="grid grid-cols-1 gap-2.5 @[280px]/quick:grid-cols-2">
         {actions.map((action) => {
           const ActionIcon = action.icon;
           return (
             <Link
               key={action.href}
               href={action.href}
-              className="group flex items-center gap-2.5 rounded-xl border border-border/75 bg-muted/25 px-3 py-2.5 text-xs font-medium text-foreground transition-colors hover:border-border hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-border/75 bg-muted/25 px-3 py-2.5 text-xs font-medium text-foreground transition-colors hover:border-border hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${action.accent}`}>
                 <ActionIcon className="size-3.5" aria-hidden="true" />
@@ -134,16 +133,16 @@ export function UsersKpiBentoCard() {
   const fill  = arc * (activePercent / 100);
 
   return (
-    <Card className="flex h-full flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
           <CardDescription className="text-xs font-medium text-muted-foreground">Total Users</CardDescription>
-          <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
             Sample
           </Badge>
         </div>
       </CardHeader>
-      <CardContent className="flex items-end justify-between gap-3">
+      <CardContent className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="inline-flex items-center gap-1 text-xs font-medium text-success tabular-nums">
             <TrendingUp className="size-3.5" aria-hidden="true" />
@@ -205,17 +204,17 @@ export function DomainsNotificationsKpiBentoCard() {
   const miniBars = [52, 68, 60, 84, 78, 92];
 
   return (
-    <Card className="flex h-full flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
           <CardDescription className="text-xs font-medium text-muted-foreground">Domains &amp; Alerts</CardDescription>
-          <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
             Sample
           </Badge>
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className="flex items-end justify-between gap-2">
+        <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <div className="flex items-baseline gap-1.5">
               <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
@@ -295,11 +294,11 @@ export function StorageSummaryKpiBentoCard({
     : SAMPLE_STORAGE_OVERVIEW.utilizationPercent;
 
   return (
-    <Card className="flex h-full flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
           <CardDescription className="text-xs font-medium text-muted-foreground">Storage Snapshot</CardDescription>
-          <Badge variant={isLive ? "outline" : "secondary"} className="px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant={isLive ? "outline" : "secondary"} className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
             {isLive ? "Live Bucket" : "Sample"}
           </Badge>
         </div>
@@ -340,16 +339,16 @@ export function StorageSummaryKpiBentoCard({
  */
 export function UserAnalyticsCard() {
   return (
-    <Card className="@container/users flex h-full flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="@container/users flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
             <CardTitle className="text-base font-semibold tracking-tight">User analytics</CardTitle>
             <CardDescription className="text-xs">
               Active, inactive, and newly onboarded workspace accounts.
             </CardDescription>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Badge variant="outline" className="gap-1 text-xs font-medium text-success">
               <ArrowUpRight className="size-3" aria-hidden="true" />
               +{SAMPLE_USER_ANALYTICS.growthPercent}%
@@ -378,10 +377,10 @@ export function UserAnalyticsCard() {
  */
 export function PlatformActivityCard({ headingId }: { headingId: string }) {
   return (
-    <Card className="flex h-full flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <CardTitle>
               <h2 id={headingId} className="text-base font-semibold tracking-tight">
                 Platform activity trend
@@ -391,7 +390,7 @@ export function PlatformActivityCard({ headingId }: { headingId: string }) {
               Logins, file uploads &amp; downloads, and domain or configuration updates.
             </CardDescription>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Badge variant="outline" className="text-xs font-medium">
               Last 7 days
             </Badge>
@@ -419,21 +418,21 @@ export function PlatformActivityCard({ headingId }: { headingId: string }) {
  */
 export function StorageTrendCard() {
   return (
-    <Card className="flex flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
             <CardTitle className="text-base font-semibold tracking-tight">Storage usage trend</CardTitle>
             <CardDescription className="text-xs">
               Isolated workspace capacity trajectory ({SAMPLE_STORAGE_OVERVIEW.usedGb} / {SAMPLE_STORAGE_OVERVIEW.capacityGb} GB).
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
             Sample
           </Badge>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="min-w-0">
         <StorageTrendAreaChart />
       </CardContent>
     </Card>
@@ -451,21 +450,21 @@ export function StorageTrendCard() {
  */
 export function MonthlyActivityCard() {
   return (
-    <Card className="flex flex-1 flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
             <CardTitle className="text-base font-semibold tracking-tight">Monthly activity</CardTitle>
             <CardDescription className="text-xs">
               Event volume across authentication, storage, and workspace settings.
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
             Sample
           </Badge>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="min-w-0">
         <MonthlyActivityBarChart />
       </CardContent>
     </Card>
@@ -484,16 +483,16 @@ export function MonthlyActivityCard() {
  */
 export function DomainStorageHealthCard() {
   return (
-    <Card className="flex flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
             <CardTitle className="text-base font-semibold tracking-tight">Domain &amp; storage health</CardTitle>
             <CardDescription className="text-xs">
               Routing, SSL verification, and isolated bucket integrity.
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
             Sample
           </Badge>
         </div>
@@ -585,10 +584,10 @@ export function RecentActivityTableCard({ headingId }: { headingId: string }) {
   const captionId = `${headingId}-caption`;
 
   return (
-    <Card className="flex h-full flex-col rounded-2xl border-border/80 bg-card shadow-xs">
+    <Card className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
       <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
             <CardTitle>
               <h2 id={headingId} className="text-base font-semibold tracking-tight">
                 Recent activity
@@ -598,17 +597,17 @@ export function RecentActivityTableCard({ headingId }: { headingId: string }) {
               Latest authentication, storage, domain, and configuration events.
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-normal">
             Sample
           </Badge>
         </div>
       </CardHeader>
-      <CardContent className="flex-1 p-0">
+      <CardContent className="min-w-0 flex-1 p-0">
         <div
           tabIndex={0}
           role="region"
           aria-labelledby={captionId}
-          className="md-responsive-table-wrap overflow-x-auto border-t border-border/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="md-responsive-table-wrap w-full min-w-0 overflow-x-auto border-t border-border/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <table className="md-responsive-table w-full border-collapse text-sm">
             <caption id={captionId} className="sr-only">
@@ -661,24 +660,22 @@ export function RecentActivityTableCard({ headingId }: { headingId: string }) {
  */
 export function RecentNotificationsCard() {
   return (
-    <Card className="flex flex-1 flex-col justify-between rounded-2xl border-border/80 bg-card shadow-xs">
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <CardTitle className="text-base font-semibold tracking-tight">Recent notifications</CardTitle>
-            <CardDescription className="text-xs">System alerts and workspace updates.</CardDescription>
-          </div>
-          <CardAction className="flex items-center gap-1.5">
-            <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
-              Sample
-            </Badge>
-            <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
-              <Link href={TENANT_NOTIFICATIONS_PATH}>
-                Inbox
-                <ChevronRight className="size-3.5" aria-hidden="true" />
-              </Link>
-            </Button>
-          </CardAction>
+    <Card className="flex h-full min-w-0 flex-1 flex-col justify-between overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-2 pb-3">
+        <div className="min-w-0">
+          <CardTitle className="text-base font-semibold tracking-tight">Recent notifications</CardTitle>
+          <CardDescription className="text-xs">System alerts and workspace updates.</CardDescription>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+            Sample
+          </Badge>
+          <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
+            <Link href={TENANT_NOTIFICATIONS_PATH}>
+              Inbox
+              <ChevronRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          </Button>
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-2.5">

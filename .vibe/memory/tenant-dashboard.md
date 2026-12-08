@@ -170,3 +170,8 @@
 - Change history: 2026-12-08 — Redesigned `/tenant/dashboard` into a full
   variable-span SaaS Bento Grid with custom accessible SVG Line, Area, Donut,
   and Bar charts, responsive activity table, and preserved live storage & RBAC widgets.
+- Change history: 2026-12-08 (Responsive Hardening) — Switched Bento desktop
+  thresholds to `@4xl/main` (896px+, working cleanly on 1280px+ laptops with
+  expanded sidebar and focused width), added `min-w-0` across all grid/flex
+  wrappers and `DashboardShell`, removed `overflow-visible` SVG clipping, and
+  improved mobile/tablet adaptive card and table layouts.
