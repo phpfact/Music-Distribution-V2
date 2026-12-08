@@ -80,6 +80,12 @@
   --sidebar-accent-foreground: var(--fg);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--brand);
+  /* Category accent tokens for Tenant Storage Allocation widget (Light Mode). */
+  --storage-images: #2563eb;
+  --storage-videos: #7c3aed;
+  --storage-audio: #d97706;
+  --storage-documents: #ea580c;
+  --storage-other: #e11d48;
 }
 
 .dark {
@@ -101,6 +107,11 @@
   --info: #93c5fd;
   --card-shadow: 0 2px 8px rgb(0 0 0 / 0.06), 0 12px 24px rgb(0 0 0 / 0.035);
   --sidebar: #171717;
+  --storage-images: #60a5fa;
+  --storage-videos: #a78bfa;
+  --storage-audio: #fbbf24;
+  --storage-documents: #fb923c;
+  --storage-other: #fb7185;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -123,6 +134,11 @@
     --info: #93c5fd;
     --card-shadow: 0 2px 8px rgb(0 0 0 / 0.06), 0 12px 24px rgb(0 0 0 / 0.035);
     --sidebar: #171717;
+    --storage-images: #60a5fa;
+    --storage-videos: #a78bfa;
+    --storage-audio: #fbbf24;
+    --storage-documents: #fb923c;
+    --storage-other: #fb7185;
   }
 }
 

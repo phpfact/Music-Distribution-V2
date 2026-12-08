@@ -102,3 +102,35 @@
   `tenant.registrations.view`. Details: `customer-management.md`.
 - Change history: 2026-10-17 — Customers link + Active customers card moved
   to the Customers module.
+
+## Bento Grid Layout & Tenant Storage Allocation Widget (2026-12-08)
+
+- **Bento Grid Dashboard Layout (`/tenant/dashboard`):**
+  - The tenant dashboard arranges all active widgets into a responsive 12-column
+    Bento Grid (`@5xl/main:grid-cols-12`, single-column on phones, 2-column on
+    medium containers) while preserving DOM order and `SectionedLayout`
+    scroll-spy navigation (`Overview`, `Storage`, `Activity`, `Recent registrations`).
+  - Top Bento row: Overview KPI cluster (`Pending approvals`, `Active customers`,
+    `Releases`, `Royalties`) spans `5/12` columns in a 2×2 bento sub-grid beside
+    the `7/12` **Tenant storage allocation** bento card (or spans full width when
+    the user lacks `tenant.subscription.view`).
+  - Bottom Bento row: `Distribution activity` (`5/12` columns, or full width
+    without registrations permission) beside `Recent registrations` (`7/12`
+    columns, shown only with `tenant.registrations.view`).
+- **Tenant Storage Allocation Widget (`tenant.subscription.view` only):**
+  - Strictly scoped to the authenticated tenant's own `area.tenant.id` from the
+    verified session (`getTenantStorageAnalytics(area.tenant.id)` + ready bucket
+    check via `getTenantStorageStatus(area.tenant.id)`).
+  - Displays: Total storage allocated (`Plan.storageLimitGb` / override / Unlimited /
+    No active plan), Total storage used, Remaining available storage space &
+    percentage, a multi-colored segmented allocation bar, an inline theme-aware
+    isometric cloud-bucket SVG illustration, and a 5-row file-type breakdown
+    (**Images**, **Videos**, **Audio**, **Documents**, **Other** — where **Other**
+    combines `other_files` and unified `database_backups`).
+  - **Count Transparency:** Clicking Total Storage Used or any category's size/count
+    opens `CountDetails` backed by the tenant-scoped Server Action
+    `loadTenantStorageObjectsAction(filter)` (authorized with
+    `tenant.subscription.view`, ignoring any client tenant ID and returning only
+    `auth.area.tenant.id` records without exposing internal system bucket names).
+- Change history: 2026-12-08 — Added Bento Grid layout and Tenant Storage
+  Allocation widget gated by `tenant.subscription.view`.

@@ -745,7 +745,7 @@ export async function getTenantStorageAnalytics(
  */
 export async function listTenantStorageObjects(
   tenantId: string,
-  filter: "all" | StorageCategoryGroup | StorageCategoryKey = "all",
+  filter: "all" | "other" | StorageCategoryGroup | StorageCategoryKey = "all",
   limit = 50,
 ): Promise<TrackedStorageObjectSummary[]> {
   if (!UUID_PATTERN.test(tenantId)) return [];
@@ -756,9 +756,11 @@ export async function listTenantStorageObjects(
       ? {}
       : filter === "uploaded_files"
         ? { category: { in: [...UPLOADED_FILE_CATEGORIES] } }
-        : filter === "database_backups"
-          ? { category: "database_backups" }
-          : { category: filter };
+        : filter === "other"
+          ? { category: { in: ["other_files", "database_backups"] } }
+          : filter === "database_backups"
+            ? { category: "database_backups" }
+            : { category: filter };
 
   const rows = await getControlDb().tenantStorageObject.findMany({
     where: { tenantId, ...categoryFilter },
@@ -788,6 +790,24 @@ export async function listTenantStorageObjects(
     originalFilename: row.originalFilename,
     createdAt: row.createdAt.toISOString(),
   }));
+}
+
+/**
+ * Description: Check whether a tenant currently has a provisioned, ready MinIO storage bucket.
+ * Input: Tenant UUID.
+ * Output: Boolean indicating a ready bucket exists in `tenant_buckets`.
+ * Use case: Tenant Dashboard storage allocation widget status check (never exposes bucket name/keys).
+ * Author: Mr. Sachin Sharma
+ * Created: 2026-12-08
+ * Last modified: 2026-12-08
+ */
+export async function hasTenantReadyStorageBucket(tenantId: string): Promise<boolean> {
+  if (!UUID_PATTERN.test(tenantId)) return false;
+  const ready = await getControlDb().tenantBucket.findFirst({
+    where: { tenantId, status: "ready" },
+    select: { id: true },
+  });
+  return ready !== null;
 }
 
 // ---------------------------------------------------------------------------
